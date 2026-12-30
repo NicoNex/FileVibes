@@ -108,7 +108,7 @@ fun Shell() {
         Scaffold(
             Modifier.weight(1f),
             // Above the button and the toolbars of the files.
-            snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = if (screen == Screen.Files) 88.dp else 0.dp)) { Snackbar(it, shape = MaterialTheme.shapes.large) } },
+            snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = if (screen != Screen.Files) 0.dp else if (compact) 88.dp else 124.dp)) { Snackbar(it, shape = MaterialTheme.shapes.large) } },
             bottomBar = { if (tabs && compact) Bar(screen) },
             contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
         ) { padding ->

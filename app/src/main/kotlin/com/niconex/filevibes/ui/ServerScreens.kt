@@ -81,7 +81,7 @@ fun SubScreen(title: String, subtitle: String? = null, actions: @Composable andr
             )
         },
     ) { padding ->
-        Column(Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize()) {
             Column(
                 Modifier.widthIn(max = 760.dp).fillMaxWidth().then(if (scrolls) Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().imePadding() else Modifier),
                 content = content,

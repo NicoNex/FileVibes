@@ -103,7 +103,7 @@ fun HomeScreen() {
     val mounts by model.mounts.all.collectAsState()
     val wide = windowWidth() == Width.Expanded
     Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-        SearchField(Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+        SearchField(Modifier.padding(horizontal = if (wide) 24.dp else 16.dp, vertical = 12.dp))
         if (wide) Row(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f)) { Places(mounts) }
             Column(Modifier.weight(1.15f)) { Shelves() }

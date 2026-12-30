@@ -26,4 +26,5 @@
 -dontwarn org.brotli.dec.**
 -dontwarn com.github.luben.zstd.**
 -dontwarn org.apache.commons.compress.**
+-dontwarn java.rmi.**
 -dontwarn java.lang.management.**
