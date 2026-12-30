@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -56,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -199,7 +201,9 @@ fun EditServerScreen(saved: Connection) {
                     placeholder = { c.effectivePort.takeIf { c.port == 0 && it > 0 }?.let { Text("$it") } }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
             }
-            if (p == Protocol.Ftp || p == Protocol.WebDav) Row(wide.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (p == Protocol.Ftp || p == Protocol.WebDav) Row(
+                wide.toggleable(c.secure, role = Role.Switch) { c = c.copy(secure = it) }.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.encrypt), style = MaterialTheme.typography.bodyLarge)
                     Text(
@@ -207,7 +211,7 @@ fun EditServerScreen(saved: Connection) {
                         color = if (c.secure) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
                     )
                 }
-                Switch(c.secure, { c = c.copy(secure = it) })
+                Switch(c.secure, null)
             }
             if (p == Protocol.Nfs) Field(c.user, { c = c.copy(user = it) }, R.string.nfs_user, wide, KeyboardType.Ascii, hint = R.string.nfs_user_hint, error = !nfsUserOk)
             else {

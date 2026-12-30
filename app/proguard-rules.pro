@@ -13,6 +13,7 @@
 -keep class net.schmizz.** { *; }
 -keep class com.hierynomus.** { *; }
 -keep class com.rapid7.** { *; }
+-keep class net.engio.mbassy.** { *; }
 -keepattributes Signature,InnerClasses,EnclosingMethod,*Annotation*
 
 # Optional halves of those libraries, for desktop Java.
