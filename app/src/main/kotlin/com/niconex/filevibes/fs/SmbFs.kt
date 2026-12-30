@@ -117,7 +117,7 @@ class SmbFs(private val c: Connection) : Fs {
 
     override fun stat(path: String): Entry? {
         if (full(path).isEmpty()) return io { session(); Entry(Loc(id, path), true) }
-        return try {
+        return orMissing {
             at(path) { share, rel ->
                 if (rel.isEmpty()) return@at Entry(Loc(id, path), true)
                 val info = share.getFileInformation(rel)
@@ -125,8 +125,6 @@ class SmbFs(private val c: Connection) : Fs {
                 val link = info.basicInformation.fileAttributes and FileAttributes.FILE_ATTRIBUTE_REPARSE_POINT.value != 0L
                 Entry(Loc(id, path), dir, if (dir) 0 else info.standardInformation.endOfFile, info.basicInformation.lastWriteTime.toEpochMillis(), link)
             }
-        } catch (_: FileNotFoundException) {
-            null
         }
     }
 
@@ -138,7 +136,7 @@ class SmbFs(private val c: Connection) : Fs {
             override fun read(b: ByteArray, off: Int, len: Int): Int =
                 if (len == 0) 0 else io { file.read(b, at, off, len) }.also { if (it > 0) at += it }
             override fun close() = file.closeSilently()
-        }
+        }.buffered(1 shl 20) // each read is a trip to the server
     }
 
     override fun put(path: String, source: InputStream, size: Long, modified: Long) = at(path) { share, rel ->

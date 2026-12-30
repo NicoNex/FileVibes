@@ -22,9 +22,12 @@ import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.toPath
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -39,10 +42,10 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.dp
 import androidx.graphics.shapes.Morph
 import androidx.graphics.shapes.RoundedPolygon
 import coil3.ImageLoader
@@ -50,6 +53,7 @@ import coil3.asImage
 import coil3.compose.AsyncImage
 import coil3.decode.DataSource
 import coil3.decode.ImageSource
+import coil3.disk.DiskCache
 import coil3.fetch.FetchResult
 import coil3.fetch.Fetcher
 import coil3.fetch.ImageFetchResult
@@ -62,9 +66,12 @@ import com.niconex.filevibes.data.kind
 import com.niconex.filevibes.data.mimeOf
 import com.niconex.filevibes.fs.Entry
 import com.niconex.filevibes.ops.extension
+import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import okio.buffer
 import okio.source
-import java.io.File
 
 /** Each kind of file has a silhouette of its own, told apart before the icon is read. */
 val Kind.polygon: RoundedPolygon
@@ -116,11 +123,11 @@ class MorphShape(private val morph: Morph, private val progress: Float) : Shape 
 
 /** The file's thumbnail or its kind's shape, which turns into a ticked one when [selected]. */
 @Composable
-fun FileBadge(entry: Entry, selected: Boolean, size: Dp, modifier: Modifier = Modifier) {
+fun FileBadge(entry: Entry, selected: Boolean, size: Dp) {
     val kind = entry.kind
     val picture = pictureOf(entry)
     val progress by animateFloatAsState(if (selected) 1f else 0f, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "badge")
-    Box(modifier.size(size), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         if (picture != null && progress < 0.05f) {
             AsyncImage(
                 picture, contentDescription = null, contentScale = ContentScale.Crop,
@@ -138,11 +145,15 @@ fun FileBadge(entry: Entry, selected: Boolean, size: Dp, modifier: Modifier = Mo
     }
 }
 
+/** The round buttons of the bars, which change shape as they are pressed. */
 @Composable
-fun KindMark(kind: Kind, size: Dp, modifier: Modifier = Modifier) {
+fun BarButton(icon: ImageVector, label: Int, onClick: () -> Unit) =
+    IconButton(onClick, shapes = IconButtonDefaults.shapes()) { Icon(icon, stringResource(label)) }
+
+@Composable
+fun KindMark(kind: Kind, size: Dp) {
     val (container, content) = kind.colors
-    val shape = remember(kind) { MorphShape(Morph(kind.polygon, kind.polygon), 0f) }
-    Box(modifier.size(size).clip(shape).background(container), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).clip(kind.polygon.toShape()).background(container), contentAlignment = Alignment.Center) {
         Icon(kind.icon, null, Modifier.size(size * 0.5f), tint = content)
     }
 }
@@ -179,15 +190,29 @@ class ApkIcons(private val context: Context, private val file: File) : Fetcher {
 }
 
 /** Pictures on a server, read straight from it: through our own provider this process would wait on itself. */
-class RemoteImages(private val entry: Entry, private val options: Options) : Fetcher {
-    override suspend fun fetch(): FetchResult {
+class RemoteImages(private val entry: Entry, private val options: Options, private val cache: DiskCache?) : Fetcher {
+    override suspend fun fetch(): FetchResult = lanes.withPermit {
+        // Kept on disk: a picture comes over whole even for its thumbnail.
+        val key = Key.key(entry, options)
+        cache?.openSnapshot(key)?.let { return@withPermit kept(it, key) }
         val stream = options.context.app.mounts.fs(entry.loc.mount).read(entry.loc.path)
-        return SourceFetchResult(ImageSource(stream.source().buffer(), options.fileSystem), mimeOf(entry.name), DataSource.NETWORK)
+        val editor = cache?.openEditor(key)
+            ?: return@withPermit SourceFetchResult(ImageSource(stream.source().buffer(), options.fileSystem), mimeOf(entry.name), DataSource.NETWORK)
+        try {
+            stream.use { input -> cache.fileSystem.write(editor.data) { writeAll(input.source()) } }
+        } catch (e: Throwable) {
+            editor.abort()
+            throw e
+        }
+        kept(editor.commitAndOpenSnapshot() ?: throw IOException("No room to keep ${entry.name}"), key)
     }
+
+    private fun kept(copy: DiskCache.Snapshot, key: String) =
+        SourceFetchResult(ImageSource(copy.data, cache!!.fileSystem, key, copy), mimeOf(entry.name), DataSource.DISK)
 
     class Factory(private val context: Context) : Fetcher.Factory<Entry> {
         override fun create(data: Entry, options: Options, imageLoader: ImageLoader) =
-            if (context.app.mounts.file(data.loc) == null) RemoteImages(data, options) else null
+            if (context.app.mounts.file(data.loc) == null) RemoteImages(data, options, imageLoader.diskCache) else null
     }
 
     object Key : Keyer<Entry> {
@@ -196,5 +221,8 @@ class RemoteImages(private val entry: Entry, private val options: Options) : Fet
 
     companion object {
         const val LIMIT = 25_000_000L
+
+        /** A server gets a few requests at a time, however fast the list scrolls by. */
+        private val lanes = Semaphore(4)
     }
 }

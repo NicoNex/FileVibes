@@ -1,6 +1,7 @@
 package com.niconex.filevibes.fs
 
 import java.io.Closeable
+import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
 
@@ -25,6 +26,9 @@ data class Entry(
     val label: String = loc.name,
 ) {
     val name: String get() = loc.name
+
+    /** A folder to be walked into: a link may lead anywhere, even back up. */
+    val isTree: Boolean get() = isDir && !isLink
     val hidden: Boolean get() = name.startsWith('.')
 }
 
@@ -49,6 +53,9 @@ interface Fs : Closeable {
     /** Deletes a file, a link or an empty folder. */
     fun delete(path: String, isDir: Boolean)
 
+    /** Whether [delete] takes a folder with all it holds, in one request. */
+    val deletesTrees: Boolean get() = false
+
     /** Fails when [to] exists; an [IOException] also means "not on the same disk", and the caller copies instead. */
     fun rename(from: String, to: String)
 
@@ -71,6 +78,13 @@ internal inline fun <T> io(block: () -> T): T = try {
 } catch (e: RuntimeException) {
     if (e is java.util.concurrent.CancellationException) throw e
     throw IOException(e.message ?: e.javaClass.simpleName, e)
+}
+
+/** Null when nothing is there, as [Fs.stat] has it. */
+internal inline fun <T> orMissing(block: () -> T?): T? = try {
+    block()
+} catch (_: FileNotFoundException) {
+    null
 }
 
 /** [stream], running [after] once it is closed. */

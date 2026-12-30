@@ -11,17 +11,17 @@ import android.os.storage.StorageVolume
 import com.niconex.filevibes.R
 import com.niconex.filevibes.fs.Connection
 import com.niconex.filevibes.fs.Fs
-import com.niconex.filevibes.fs.LocalFs
 import com.niconex.filevibes.fs.Loc
+import com.niconex.filevibes.fs.LocalFs
 import com.niconex.filevibes.fs.Protocol
 import com.niconex.filevibes.fs.SafFs
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import java.io.File
-import java.io.IOException
-import java.util.concurrent.ConcurrentHashMap
 
 enum class MountKind { Internal, SdCard, Usb, Network }
 
@@ -104,6 +104,9 @@ class Mounts(private val context: Context, private val vault: Vault) {
             }
         }
     }
+
+    /** A disk of this device; servers have no trash. */
+    fun disk(id: String) = fs(id) as LocalFs
 
     fun file(loc: Loc): File? = this[loc.mount]?.root?.let { if (loc.path == "/") it else File(it, loc.path) }
 

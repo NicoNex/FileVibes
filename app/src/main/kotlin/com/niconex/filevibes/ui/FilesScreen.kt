@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -55,7 +54,6 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.VerticalSplit
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -104,11 +102,9 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.niconex.filevibes.R
 import com.niconex.filevibes.data.MountKind
-import com.niconex.filevibes.data.Mounts
 import com.niconex.filevibes.fs.Entry
 import com.niconex.filevibes.fs.Loc
 import com.niconex.filevibes.fs.LoginFailed
@@ -205,17 +201,17 @@ private fun PaneBar(pane: Pane) {
     val mount = model.mounts[pane.loc.mount]
     Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp).height(64.dp), verticalAlignment = Alignment.CenterVertically) {
         val up = pane.loc.parent
-        if (up != null) IconButton({ pane.open(up) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.up)) }
+        if (up != null) BarButton(Icons.AutoMirrored.Rounded.ArrowBack, R.string.up) { pane.open(up) }
         else Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f).padding(start = 4.dp)) {
             Text(pane.loc.name.ifEmpty { mount?.name.orEmpty() }, style = MaterialTheme.typography.titleLargeEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        IconButton({ model.push(Screen.Search(pane.loc)) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Search, stringResource(R.string.search)) }
+        BarButton(Icons.Rounded.Search, R.string.search) { model.push(Screen.Search(pane.loc)) }
         IconButton({ prefs.grid = !prefs.grid }, shapes = IconButtonDefaults.shapes()) {
             Icon(if (prefs.grid) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView, stringResource(if (prefs.grid) R.string.as_list else R.string.as_grid))
         }
         Box {
-            IconButton({ sorting = true }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.AutoMirrored.Rounded.Sort, stringResource(R.string.sort)) }
+            BarButton(Icons.AutoMirrored.Rounded.Sort, R.string.sort) { sorting = true }
             DropdownMenu(sorting, { sorting = false }, shape = MaterialTheme.shapes.large) {
                 SortBy.entries.forEach { by ->
                     DropdownMenuItem(
@@ -228,7 +224,7 @@ private fun PaneBar(pane: Pane) {
             }
         }
         Box {
-            IconButton({ more = true }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.more)) }
+            BarButton(Icons.Rounded.MoreVert, R.string.more) { more = true }
             DropdownMenu(more, { more = false }, shape = MaterialTheme.shapes.large) {
                 fun act(block: () -> Unit): () -> Unit = { more = false; block() }
                 DropdownMenuItem({ Text(stringResource(R.string.show_hidden)) }, act { prefs.showHidden = !prefs.showHidden }, leadingIcon = { Checkbox(prefs.showHidden, null) })
@@ -258,14 +254,14 @@ val SortBy.label: Int
 fun SelectionBar(listing: Listing) {
     val selection = listing.selection
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(64.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(listing::clearSelection, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Close, stringResource(R.string.clear_selection)) }
+        BarButton(Icons.Rounded.Close, R.string.clear_selection, listing::clearSelection)
         Text(
             pluralStringResource(R.plurals.selected, selection.size, selection.size), Modifier.weight(1f).padding(start = 4.dp),
             style = MaterialTheme.typography.titleLargeEmphasized, maxLines = 1,
         )
         val bytes = selection.sumOf { it.size.coerceAtLeast(0) }
         if (bytes > 0) Text(size(bytes), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        IconButton(listing::selectAll, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.SelectAll, stringResource(R.string.select_all)) }
+        BarButton(Icons.Rounded.SelectAll, R.string.select_all, listing::selectAll)
     }
 }
 

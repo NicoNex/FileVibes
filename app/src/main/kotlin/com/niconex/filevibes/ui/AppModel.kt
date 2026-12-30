@@ -1,8 +1,5 @@
 package com.niconex.filevibes.ui
 
-import android.os.TransactionTooLargeException
-import com.niconex.filevibes.ops.Meter
-import com.niconex.filevibes.ops.FileOps
 import android.app.Application
 import android.content.ActivityNotFoundException
 import android.content.ClipData
@@ -11,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Environment
+import android.os.TransactionTooLargeException
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -39,19 +37,21 @@ import com.niconex.filevibes.fs.Loc
 import com.niconex.filevibes.fs.LoginFailed
 import com.niconex.filevibes.fs.Protocol
 import com.niconex.filevibes.fs.UntrustedServer
+import com.niconex.filevibes.ops.FileOps
+import com.niconex.filevibes.ops.Meter
 import com.niconex.filevibes.ops.OnConflict
 import com.niconex.filevibes.ops.Task
 import com.niconex.filevibes.ops.Transfer
 import com.niconex.filevibes.ops.Trash
 import com.niconex.filevibes.ops.isArchive
 import com.niconex.filevibes.ops.sortedWith
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.IOException
 
 sealed interface Screen {
     data object Home : Screen
@@ -73,7 +73,7 @@ val TABS = listOf(Screen.Home, Screen.Files, Screen.Activity, Screen.Settings)
 sealed interface Dialog {
     data class NewItem(val dir: Loc, val folder: Boolean) : Dialog
     data class Rename(val entries: List<Entry>) : Dialog
-    data class Delete(val entries: List<Entry>, val canTrash: Boolean) : Dialog
+    data class Delete(val entries: List<Entry>) : Dialog
     data class Conflict(val clip: Clip, val to: Loc, val names: List<String>) : Dialog
     data class Info(val entries: List<Entry>) : Dialog
     data class Compress(val entries: List<Entry>, val dir: Loc) : Dialog
@@ -206,10 +206,8 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun start() {
-        panes.forEach { it.refresh() }
-        refreshRecent()
         viewModelScope.launch(Dispatchers.IO) {
-            mounts.all.value.filter { it.root != null && !it.readOnly }.forEach { m -> runCatching { Trash.expire(mounts.fs(m.id) as com.niconex.filevibes.fs.LocalFs) } }
+            mounts.all.value.filter { it.root != null && !it.readOnly }.forEach { m -> runCatching { Trash.expire(mounts.disk(m.id)) } }
         }
     }
 
@@ -234,6 +232,8 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     fun text(id: Int, vararg args: Any): String = context.getString(id, *args)
     fun say(text: String, action: String? = null, run: () -> Unit = {}) { messages.trySend(Message(text, action, run)) }
+
+    fun say(error: Throwable) = say(error.explain(context.resources))
 
     // Getting around
 
@@ -309,7 +309,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
             val taken = try {
                 withContext(Dispatchers.IO) { mounts.fs(to.mount).list(to.path) }.map { it.name }.filter { it in names }
             } catch (e: Exception) {
-                return@launch say(e.explain(context.resources))
+                return@launch say(e)
             }
             if (taken.isEmpty()) transfer(c, to, OnConflict.KeepBoth) else dialog = Dialog.Conflict(c, to, taken)
         }
@@ -322,10 +322,10 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     fun askDelete(entries: List<Entry>) {
         val canTrash = prefs.useTrash && entries.all { mounts[it.loc.mount]?.root != null && "/${Trash.DIR}" !in it.loc.path }
-        if (canTrash) transfers.trash(entries) else dialog = Dialog.Delete(entries, canTrash)
+        if (canTrash) transfers.trash(entries) else dialog = Dialog.Delete(entries)
     }
 
-    /** Counts the quick changes, for lists that show files from all over. */
+    /** Counts the changes to files, for lists that show some from all over. */
     var changes by mutableStateOf(0)
         private set
 
@@ -335,10 +335,9 @@ class AppModel(application: Application) : AndroidViewModel(application) {
             try {
                 withContext(Dispatchers.IO) { block() }
             } catch (e: Exception) {
-                say(e.explain(context.resources))
+                say(e)
             }
-            changes++
-            refresh(dir.mount)
+            changed { it == dir.mount }
         }
     }
 
@@ -357,13 +356,21 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         prefs.favorites = if (loc in prefs.favorites) prefs.favorites - loc else prefs.favorites + loc
     }
 
-    fun refresh(mount: String) = panes.filter { it.loc.mount == mount }.forEach { it.refresh() }
+    private fun changed(on: (String) -> Boolean) {
+        panes.filter { on(it.loc.mount) }.forEach { it.refresh() }
+        refreshRecent()
+        changes++
+    }
+
+    suspend fun save(entry: Entry, bytes: ByteArray) {
+        withContext(Dispatchers.IO) { FileOps(Meter(), mounts::fs).save(entry, bytes) }
+        changed { it == entry.loc.mount }
+    }
 
     private fun onFinished(t: Transfer) {
-        panes.filter { t.touches(it.loc.mount) }.forEach { it.refresh() }
-        refreshRecent()
+        changed(t::touches)
         when (val s = t.state.value) {
-            is Transfer.State.Failed -> say(s.error.explain(context.resources))
+            is Transfer.State.Failed -> say(s.error)
             is Transfer.State.Done -> when {
                 s.trashed.isNotEmpty() -> say(t.doneLabel(context.resources), text(R.string.undo)) { transfers.restore(s.trashed) }
                 t.meter.skipped > 0 -> say(context.resources.getQuantityString(R.plurals.skipped, t.meter.skipped, t.meter.skipped))
@@ -377,7 +384,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     // Disks and servers
 
     fun eject(mount: Mount, force: Boolean = false) {
-        val busy = transfers.all.value.filter { it.running && it.touches(mount.id) }
+        val busy = transfers.running.filter { it.touches(mount.id) }
         if (busy.isNotEmpty() && !force) {
             dialog = Dialog.Eject(mount, Dialog.Phase.Busy)
             return
@@ -450,7 +457,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     }
 
     private companion object {
-        const val TEXT_LIMIT = 2_000_000L
+        const val TEXT_LIMIT = 256_000L
     }
 }
 

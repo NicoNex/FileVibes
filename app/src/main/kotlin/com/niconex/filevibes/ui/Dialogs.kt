@@ -1,7 +1,5 @@
 package com.niconex.filevibes.ui
 
-import android.content.Intent
-import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -62,18 +60,20 @@ import com.niconex.filevibes.ops.FileOps
 import com.niconex.filevibes.ops.Meter
 import com.niconex.filevibes.ops.OnConflict
 import com.niconex.filevibes.ops.batchNames
-import com.niconex.filevibes.ops.freeName
 import com.niconex.filevibes.ops.splitName
 import com.niconex.filevibes.ops.validName
+import java.text.DateFormat
+import java.util.Date
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.security.MessageDigest
-import java.text.DateFormat
-import java.util.Date
+import okio.HashingSource
+import okio.blackholeSink
+import okio.buffer
+import okio.source
 
 @Composable
 fun Dialogs() {
@@ -89,8 +89,7 @@ fun Dialogs() {
         is Dialog.Compress -> {
             val stem = d.entries.singleOrNull()?.let { splitName(it.name, it.isDir).first } ?: d.dir.name.ifEmpty { "Archive" }
             NameDialog(stringResource(R.string.compress), "$stem.zip", R.string.compress, close, stem.length) { name ->
-                val taken = model.pane.entries.mapTo(HashSet()) { it.name }
-                model.transfers.zip(d.entries, d.dir.child(freeName(if (name.endsWith(".zip", true)) name else "$name.zip", false) { it in taken }))
+                model.transfers.zip(d.entries, d.dir, if (name.endsWith(".zip", true)) name else "$name.zip")
                 model.pane.clearSelection()
             }
         }
@@ -115,7 +114,7 @@ fun Dialogs() {
                 }
             },
             confirmButton = { Button({ close(); model.connectSoon(d.connection.copy(trusted = d.server.fingerprint)) }) { Text(stringResource(R.string.trust)) } },
-            dismissButton = { TextButton(close) { Text(stringResource(R.string.cancel)) } },
+            dismissButton = { Cancel(close) },
         )
         is Dialog.Login -> {
             var user by remember(d) { mutableStateOf(d.connection.user) }
@@ -129,7 +128,7 @@ fun Dialogs() {
                     }
                 },
                 confirmButton = { Button({ close(); model.connectSoon(d.connection.copy(user = user.trim(), password = password)) }) { Text(stringResource(R.string.sign_in)) } },
-                dismissButton = { TextButton(close) { Text(stringResource(R.string.cancel)) } },
+                dismissButton = { Cancel(close) },
             )
         }
         is Dialog.Eject -> EjectSheet(d, close)
@@ -137,12 +136,15 @@ fun Dialogs() {
 }
 
 @Composable
-private fun Confirm(title: String, text: String, action: Int, close: () -> Unit, run: () -> Unit) = AlertDialog(
+private fun Cancel(close: () -> Unit) = TextButton(close) { Text(stringResource(R.string.cancel)) }
+
+@Composable
+fun Confirm(title: String, text: String, action: Int, close: () -> Unit, run: () -> Unit) = AlertDialog(
     close, title = { Text(title) }, text = { Text(text) },
     confirmButton = {
         Button({ close(); run() }, colors = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.error, MaterialTheme.colorScheme.onError)) { Text(stringResource(action)) }
     },
-    dismissButton = { TextButton(close) { Text(stringResource(R.string.cancel)) } },
+    dismissButton = { Cancel(close) },
 )
 
 /** Asks for a name, with the first [select] letters ready to be typed over. */
@@ -164,7 +166,7 @@ private fun NameDialog(title: String, initial: String, action: Int, close: () ->
             )
         },
         confirmButton = { Button(done, enabled = ok) { Text(stringResource(action)) } },
-        dismissButton = { TextButton(close) { Text(stringResource(R.string.cancel)) } },
+        dismissButton = { Cancel(close) },
     )
 }
 
@@ -184,7 +186,7 @@ private fun BatchRename(entries: List<Entry>, close: () -> Unit) {
             }
         },
         confirmButton = { Button({ close(); model.rename(entries, names) }, enabled = names.all(::validName) && base.isNotBlank()) { Text(stringResource(R.string.rename)) } },
-        dismissButton = { TextButton(close) { Text(stringResource(R.string.cancel)) } },
+        dismissButton = { Cancel(close) },
     )
 }
 
@@ -255,7 +257,7 @@ private fun Info(entries: List<Entry>, close: () -> Unit) {
     // Counted as it goes: a big folder on a slow server takes a while, and stops when the sheet closes.
     val count by produceState(Triple(0L, 0, false), entries) {
         val meter = Meter { ensureActive() }
-        val walk = launch(Dispatchers.IO) { runCatching { FileOps(meter, model.mounts::fs).measure(entries) } }
+        val walk = launch(Dispatchers.IO) { runCatching { FileOps(meter, model.mounts::fs).measure(entries, keep = false) } }
         while (walk.isActive) {
             value = Triple(meter.totalBytes, meter.totalFiles, false)
             delay(150)
@@ -297,17 +299,8 @@ private fun Checksum(entry: Entry, explain: (Throwable) -> String) {
         scope.launch {
             sum = withContext(Dispatchers.IO) {
                 runCatching {
-                    val digest = MessageDigest.getInstance("SHA-256")
-                    model.mounts.fs(entry.loc.mount).read(entry.loc.path).use { input ->
-                        val buf = ByteArray(1 shl 16)
-                        while (true) {
-                            ensureActive()
-                            val n = input.read(buf)
-                            if (n < 0) break
-                            digest.update(buf, 0, n)
-                        }
-                    }
-                    digest.digest().joinToString("") { "%02x".format(it) }
+                    val file = Meter { ensureActive() }.watch(model.mounts.fs(entry.loc.mount).read(entry.loc.path))
+                    HashingSource.sha256(file.source()).use { it.buffer().readAll(blackholeSink()); it.hash.hex() }
                 }.getOrElse(explain)
             }
         }

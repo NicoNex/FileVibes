@@ -69,11 +69,7 @@ class SafFs(override val id: String, private val resolver: ContentResolver, priv
     override fun stat(path: String): Entry? {
         val loc = Loc(id, path)
         val parent = loc.parent ?: return Entry(loc, true)
-        return try {
-            list(parent.path).firstOrNull { it.name == loc.name }
-        } catch (_: FileNotFoundException) {
-            null
-        }
+        return orMissing { list(parent.path).firstOrNull { it.name == loc.name } }.also { if (it == null) forget(path) }
     }
 
     override fun read(path: String, offset: Long): InputStream = ask {
@@ -87,7 +83,7 @@ class SafFs(override val id: String, private val resolver: ContentResolver, priv
     }
 
     override fun put(path: String, source: InputStream, size: Long, modified: Long) = ask {
-        val target = stat(path)?.let { doc(path) } ?: create(path, "application/octet-stream")
+        val target = ids[path] ?: create(path, "application/octet-stream")
         val fd = resolver.openFileDescriptor(uri(target), "wt") ?: throw IOException("Can't write $path")
         ParcelFileDescriptor.AutoCloseOutputStream(fd).use { source.copyTo(it, 1 shl 17) }
         Unit
@@ -120,5 +116,4 @@ class SafFs(override val id: String, private val resolver: ContentResolver, priv
         ids[to] = DocumentsContract.getDocumentId(doc)
     }
 
-    override fun space(): Space? = null
 }

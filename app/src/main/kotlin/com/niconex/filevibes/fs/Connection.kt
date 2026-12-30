@@ -1,7 +1,7 @@
 package com.niconex.filevibes.fs
 
-import kotlinx.serialization.Serializable
 import java.util.UUID
+import kotlinx.serialization.Serializable
 
 enum class Protocol(val port: Int) {
     Smb(445), Nfs(0), Sftp(22), Ftp(21), WebDav(443),

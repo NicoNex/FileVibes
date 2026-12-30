@@ -121,7 +121,7 @@ class FileOpsTest {
     @Test fun zipThereAndBack() {
         write(a, "d/x", "x".repeat(5000)); write(a, "d/e/y", "y")
         val archives = Archives(meter, tmp.newFolder("cache"), fsOf)
-        archives.zip(listOf(at(a, "/d")), Loc("b", "/d.zip"))
+        assertEquals("/d.zip", archives.zip(listOf(at(a, "/d")), Loc("b", "/"), "d.zip").path)
         val dir = archives.extract(at(b, "/d.zip"), Loc("b", "/"))
         assertEquals("/d", dir.path)
         assertEquals(listOf("d.zip", "d/d/e/y", "d/d/x"), all(b))

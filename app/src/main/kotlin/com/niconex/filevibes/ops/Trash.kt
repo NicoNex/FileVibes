@@ -1,8 +1,8 @@
 package com.niconex.filevibes.ops
 
 import com.niconex.filevibes.fs.Entry
-import com.niconex.filevibes.fs.LocalFs
 import com.niconex.filevibes.fs.Loc
+import com.niconex.filevibes.fs.LocalFs
 import java.io.File
 import java.io.IOException
 
@@ -47,8 +47,7 @@ object Trash {
     fun restore(fs: LocalFs, item: Trashed): Loc {
         val dir = item.origin.parent!!
         fs.file(dir.path).mkdirs()
-        val name = freeName(item.origin.name, item.entry.isDir) { fs.stat(dir.child(it).path) != null }
-        val back = dir.child(name)
+        val back = fs.freeIn(dir, item.origin.name, item.entry.isDir)
         fs.rename(item.entry.loc.path, back.path)
         drop(fs, item)
         return back

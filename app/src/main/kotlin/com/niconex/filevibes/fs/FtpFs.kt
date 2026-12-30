@@ -1,13 +1,7 @@
 package com.niconex.filevibes.fs
 
-import org.apache.commons.net.ftp.FTP
-import org.apache.commons.net.ftp.FTPClient
-import org.apache.commons.net.ftp.FTPCmd
-import org.apache.commons.net.ftp.FTPFile
-import org.apache.commons.net.ftp.FTPReply
-import org.apache.commons.net.ftp.FTPSClient
+import com.niconex.filevibes.ops.Meter
 import java.io.FileNotFoundException
-import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.net.InetAddress
@@ -19,6 +13,12 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import javax.net.SocketFactory
 import javax.net.ssl.SSLSocket
+import org.apache.commons.net.ftp.FTP
+import org.apache.commons.net.ftp.FTPClient
+import org.apache.commons.net.ftp.FTPCmd
+import org.apache.commons.net.ftp.FTPFile
+import org.apache.commons.net.ftp.FTPReply
+import org.apache.commons.net.ftp.FTPSClient
 
 /**
  * Many servers accept a data connection only if it resumes the TLS session of the control connection. Java finds the
@@ -138,11 +138,12 @@ class FtpFs(private val c: Connection) : Fs {
     override fun stat(path: String): Entry? {
         val loc = Loc(id, path)
         val parent = loc.parent ?: return use { Entry(loc, true) }
-        return try {
-            list(parent.path).firstOrNull { it.name == loc.name }
-        } catch (_: FileNotFoundException) {
-            null
+        // Asking about one file is far cheaper than listing its folder, but not every server can, and links need the listing.
+        val (found, sure) = use { ftp ->
+            val f = if (ftp.hasFeature(FTPCmd.MLST)) ftp.mlistFile(real(path)) else return@use null to false
+            if (f == null || f.isSymbolicLink) null to (f == null && ftp.replyCode == 550) else entry(loc, f, f.isDirectory) to true
         }
+        return if (sure) found else orMissing { list(parent.path).firstOrNull { it.name == loc.name } }
     }
 
     override fun read(path: String, offset: Long): InputStream = io {
@@ -169,15 +170,11 @@ class FtpFs(private val c: Connection) : Fs {
 
     override fun put(path: String, source: InputStream, size: Long, modified: Long) = use { ftp ->
         ftp.bufferSize = 1 shl 16
-        var sent = 0L
-        val counted = object : FilterInputStream(source) {
-            override fun read() = super.read().also { if (it >= 0) sent++ }
-            override fun read(b: ByteArray, off: Int, len: Int) = super.read(b, off, len).also { if (it > 0) sent += it }
-        }
-        if (!ftp.storeFile(real(path), counted)) throw IOException(ftp.replyString.trim())
+        val sent = Meter()
+        if (!ftp.storeFile(real(path), sent.watch(source))) throw IOException(ftp.replyString.trim())
         // FTP marks the end of a file by hanging up, which a dropped connection does as well: ask what arrived.
         val arrived = ftp.getSize(real(path))?.trim()?.toLongOrNull()
-        if (arrived != null && arrived != sent) throw IOException("The server kept $arrived of $sent bytes")
+        if (arrived != null && arrived != sent.bytes) throw IOException("The server kept $arrived of ${sent.bytes} bytes")
         // Not every server can: the file is there either way.
         if (modified > 0) ftp.setModificationTime(real(path), STAMP.format(Instant.ofEpochMilli(modified)))
     }

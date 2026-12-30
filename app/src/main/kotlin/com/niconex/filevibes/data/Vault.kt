@@ -3,15 +3,17 @@ package com.niconex.filevibes.data
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import android.util.AtomicFile
 import android.util.Log
+import androidx.core.util.writeBytes
 import com.niconex.filevibes.fs.Connection
-import kotlinx.serialization.json.Json
 import java.io.File
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import kotlinx.serialization.json.Json
 
 /** The saved servers, passwords included, encrypted with a key that never leaves the device's keystore. */
 class Vault(context: Context) {
@@ -47,9 +49,7 @@ class Vault(context: Context) {
 
     fun save(connections: List<Connection>) {
         val cipher = Cipher.getInstance(AES).apply { init(Cipher.ENCRYPT_MODE, key()) }
-        val temp = File(file.path + ".new")
-        temp.writeBytes(cipher.iv + cipher.doFinal(json.encodeToString(connections).toByteArray()))
-        temp.renameTo(file)
+        AtomicFile(file).writeBytes(cipher.iv + cipher.doFinal(json.encodeToString(connections).toByteArray()))
     }
 
     private companion object {

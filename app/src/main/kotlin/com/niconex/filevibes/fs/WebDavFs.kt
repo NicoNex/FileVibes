@@ -1,5 +1,13 @@
 package com.niconex.filevibes.fs
 
+import java.io.FileNotFoundException
+import java.io.IOException
+import java.io.InputStream
+import java.nio.file.FileAlreadyExistsException
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.concurrent.TimeUnit
+import javax.xml.parsers.DocumentBuilderFactory
 import okhttp3.Credentials
 import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -11,15 +19,6 @@ import okhttp3.Response
 import okio.BufferedSink
 import okio.source
 import org.w3c.dom.Element
-import java.io.FileNotFoundException
-import java.io.IOException
-import java.io.InputStream
-import java.nio.file.FileAlreadyExistsException
-import java.text.SimpleDateFormat
-import java.util.Locale
-import java.util.TimeZone
-import java.util.concurrent.TimeUnit
-import javax.xml.parsers.DocumentBuilderFactory
 
 /** WebDAV, as Nextcloud, ownCloud and most NAS boxes speak it. */
 class WebDavFs(private val c: Connection) : Fs {
@@ -69,10 +68,8 @@ class WebDavFs(private val c: Connection) : Fs {
         return all.filter { it !== self }.map { Entry(here.child(it.path.substringAfterLast('/')), it.isDir, if (it.isDir) 0 else it.size, it.modified) }
     }
 
-    override fun stat(path: String): Entry? = try {
+    override fun stat(path: String): Entry? = orMissing {
         find(path, 0).firstOrNull()?.let { Entry(Loc(id, path), it.isDir, if (it.isDir) 0 else it.size, it.modified) }
-    } catch (_: FileNotFoundException) {
-        null
     }
 
     override fun read(path: String, offset: Long): InputStream {
@@ -92,6 +89,7 @@ class WebDavFs(private val c: Connection) : Fs {
     }
 
     override fun mkdir(path: String) = send(path, "MKCOL", dir = true).close()
+    override val deletesTrees get() = true
     override fun delete(path: String, isDir: Boolean) = send(path, "DELETE", dir = isDir).close()
     override fun rename(from: String, to: String) =
         send(from, "MOVE", headers = arrayOf("Destination" to url(to).toString(), "Overwrite" to "F")).close()
@@ -120,7 +118,6 @@ internal fun parseDav(xml: InputStream): List<DavEntry> = io {
     } catch (e: org.xml.sax.SAXException) {
         throw IOException("Not a WebDAV folder", e)
     }
-    val date = SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss zzz", Locale.US).apply { timeZone = TimeZone.getTimeZone("GMT") }
     val responses = doc.getElementsByTagNameNS("DAV:", "response")
     (0 until responses.length).map { i ->
         val r = responses.item(i) as Element
@@ -130,7 +127,7 @@ internal fun parseDav(xml: InputStream): List<DavEntry> = io {
             path = decode(raw).trimEnd('/'),
             isDir = r.getElementsByTagNameNS("DAV:", "collection").length > 0,
             size = text("getcontentlength").toLongOrNull() ?: -1,
-            modified = runCatching { date.parse(text("getlastmodified"))!!.time }.getOrDefault(0),
+            modified = runCatching { ZonedDateTime.parse(text("getlastmodified"), DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli() }.getOrDefault(0),
             free = text("quota-available-bytes").toLongOrNull() ?: -1,
             used = text("quota-used-bytes").toLongOrNull() ?: -1,
         )

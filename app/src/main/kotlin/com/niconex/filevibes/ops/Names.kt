@@ -1,6 +1,8 @@
 package com.niconex.filevibes.ops
 
 import com.niconex.filevibes.fs.Entry
+import com.niconex.filevibes.fs.Fs
+import com.niconex.filevibes.fs.Loc
 
 enum class SortBy { Name, Date, Size, Type }
 
@@ -71,6 +73,9 @@ fun freeName(name: String, isDir: Boolean, taken: (String) -> Boolean): String {
     val (stem, ext) = splitName(name, isDir)
     return generateSequence(2) { it + 1 }.map { "$stem ($it)$ext" }.first { !taken(it) }
 }
+
+/** Where [name] fits in [dir], numbered if it is taken. */
+fun Fs.freeIn(dir: Loc, name: String, isDir: Boolean): Loc = dir.child(freeName(name, isDir) { stat(dir.child(it).path) != null })
 
 /** Whether a disk will take [name]; Android's shared storage refuses the characters FAT does. */
 fun validName(name: String): Boolean =

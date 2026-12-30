@@ -1,16 +1,13 @@
 package com.niconex.filevibes.ui
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,7 +15,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,7 +27,6 @@ import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Eject
 import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.SdCard
@@ -45,14 +40,12 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.InputChip
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
 import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.runtime.Composable
@@ -65,8 +58,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -78,7 +69,6 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.niconex.filevibes.R
 import com.niconex.filevibes.data.Category
-import com.niconex.filevibes.data.Kind
 import com.niconex.filevibes.data.Mount
 import com.niconex.filevibes.data.MountKind
 import com.niconex.filevibes.data.Mounts
@@ -130,8 +120,8 @@ private fun SearchField(modifier: Modifier) {
 }
 
 @Composable
-fun Heading(text: String, modifier: Modifier = Modifier, action: @Composable () -> Unit = {}) {
-    Row(modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 20.dp, bottom = 4.dp).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+fun Heading(text: String, action: @Composable () -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 20.dp, bottom = 4.dp).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text, Modifier.weight(1f), style = MaterialTheme.typography.titleLargeEmphasized)
         action()
     }
@@ -166,8 +156,7 @@ fun rowColors() = ListItemDefaults.segmentedColors(
 @Composable
 fun spaceOf(mount: Mount): Space? {
     val model = LocalModel.current
-    val transfers by model.transfers.all.collectAsState()
-    val running = transfers.count { it.state.collectAsState().value == com.niconex.filevibes.ops.Transfer.State.Running }
+    val running = model.running()
     return produceState<Space?>(null, mount.id, mount.online, running) {
         if (mount.online) value = withContext(Dispatchers.IO) { runCatching { model.mounts.fs(mount.id).space() }.getOrNull() }
     }.value?.takeIf { it.total > 0 }
@@ -194,7 +183,7 @@ private fun DiskCard(mount: Mount) {
                     { model.eject(mount) }, shapes = IconButtonDefaults.shapes(),
                     colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = content.copy(alpha = 0.12f), contentColor = content),
                 ) { Icon(Icons.Rounded.Eject, stringResource(R.string.eject_name, mount.name)) }
-                else IconButton({ model.push(Screen.Analyze(mount.id)) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.PieChart, stringResource(R.string.analyze)) }
+                else BarButton(Icons.Rounded.PieChart, R.string.analyze) { model.push(Screen.Analyze(mount.id)) }
             }
             if (space != null) {
                 val used = space.total - space.free
@@ -240,7 +229,7 @@ private fun ServerRow(mount: Mount, index: Int, count: Int) {
             Row {
                 if (mount.online) IconButton({ model.eject(mount) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Eject, stringResource(R.string.disconnect_name, mount.name)) }
                 Box {
-                    IconButton({ menu = true }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.more)) }
+                    BarButton(Icons.Rounded.MoreVert, R.string.more) { menu = true }
                     DropdownMenu(menu, { menu = false }, shape = MaterialTheme.shapes.large) {
                         if (c.protocol != com.niconex.filevibes.fs.Protocol.App) DropdownMenuItem({ Text(stringResource(R.string.edit)) }, { menu = false; model.push(Screen.EditServer(c)) })
                         DropdownMenuItem({ Text(stringResource(R.string.remove)) }, { menu = false; model.dialog = Dialog.Forget(mount) })

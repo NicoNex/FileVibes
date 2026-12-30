@@ -31,7 +31,7 @@ class TransferService : Service() {
     override fun onBind(intent: Intent?) = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == CANCEL) app.transfers.all.value.filter { it.running }.forEach { it.cancel() }
+        if (intent?.action == CANCEL) app.transfers.cancelAll()
         getSystemService(NotificationManager::class.java)
             .createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.activity), NotificationManager.IMPORTANCE_LOW))
         ServiceCompat.startForeground(this, ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
@@ -40,7 +40,7 @@ class TransferService : Service() {
             watching = true
             wake.acquire(6 * 3_600_000L)
             scope.launch {
-                while (app.transfers.all.value.any { it.running }) {
+                while (app.transfers.running.isNotEmpty()) {
                     getSystemService(NotificationManager::class.java).notify(ID, notification())
                     delay(500)
                 }
@@ -53,7 +53,7 @@ class TransferService : Service() {
     }
 
     private fun notification(): Notification {
-        val running = app.transfers.all.value.filter { it.running }
+        val running = app.transfers.running
         val total = running.sumOf { it.meter.totalBytes }
         val done = running.sumOf { it.meter.bytes }
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
@@ -72,7 +72,7 @@ class TransferService : Service() {
 
     /** Android's daily allowance for this kind of service ran out: the work stops cleanly, files whole. */
     override fun onTimeout(startId: Int, fgsType: Int) {
-        app.transfers.all.value.filter { it.running }.forEach { it.cancel() }
+        app.transfers.cancelAll()
         stopSelf()
     }
 

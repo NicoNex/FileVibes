@@ -56,11 +56,9 @@ class NfsFs(private val c: Connection) : Fs {
         return at(path) { nfs, real -> nfs.list(real).map { entry(nfs, here.child(it.name), Loc(id, real).child(it.name).path, it) } }
     }
 
-    override fun stat(path: String): Entry? = try {
+    override fun stat(path: String): Entry? = orMissing {
         if (atExports(path)) Entry(Loc(id, path), true)
         else at(path) { nfs, real -> entry(nfs, Loc(id, path), real, nfs.stat(real, follow = false)) }
-    } catch (_: FileNotFoundException) {
-        null
     }
 
     override fun read(path: String, offset: Long): InputStream = at(path) { nfs, real ->

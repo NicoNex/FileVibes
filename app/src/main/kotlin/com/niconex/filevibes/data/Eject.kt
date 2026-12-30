@@ -9,15 +9,15 @@ import android.os.IBinder
 import android.provider.DocumentsContract
 import android.provider.Settings
 import com.niconex.filevibes.BuildConfig
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import kotlin.system.exitProcess
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import rikka.shizuku.Shizuku
-import java.io.IOException
-import java.util.concurrent.TimeUnit
-import kotlin.system.exitProcess
 
 enum class Ejected {
     /** Unmounted: the drive can go. */
@@ -92,7 +92,7 @@ class Ejector(private val context: Context, private val mounts: Mounts) {
         return try {
             Shizuku.bindUserService(args, connection)
             val binder = withTimeoutOrNull(10_000) { service.await() } ?: return false
-            withContext(Dispatchers.IO) { runCatching { IUnmounter.Stub.asInterface(binder).unmount(uuid).isEmpty() }.getOrDefault(false) }
+            withContext(Dispatchers.IO) { runCatching { IUnmounter.Stub.asInterface(binder).unmount(uuid) }.getOrDefault(false) }
         } catch (_: Exception) {
             false
         } finally {
@@ -105,12 +105,11 @@ class Ejector(private val context: Context, private val mounts: Mounts) {
 class Unmounter : IUnmounter.Stub() {
     override fun destroy() = exitProcess(0)
 
-    override fun unmount(uuid: String): String {
+    override fun unmount(uuid: String): Boolean {
         // Lines read "public:8,1 mounted 1234-ABCD".
         val volume = run("sm", "list-volumes", "public").second.lines().map { it.trim().split(Regex("\\s+")) }
-            .firstOrNull { it.size >= 3 && it[2] == uuid }?.get(0) ?: return "No volume $uuid"
-        val (code, output) = run("sm", "unmount", volume)
-        return if (code == 0) "" else output.ifEmpty { "sm unmount: $code" }
+            .firstOrNull { it.size >= 3 && it[2] == uuid }?.get(0) ?: return false
+        return run("sm", "unmount", volume).first == 0
     }
 
     private fun run(vararg command: String): Pair<Int, String> {

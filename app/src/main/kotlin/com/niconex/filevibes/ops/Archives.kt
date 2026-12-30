@@ -2,13 +2,8 @@ package com.niconex.filevibes.ops
 
 import com.niconex.filevibes.fs.Entry
 import com.niconex.filevibes.fs.Fs
-import com.niconex.filevibes.fs.LocalFs
 import com.niconex.filevibes.fs.Loc
-import org.apache.commons.compress.archivers.sevenz.SevenZFile
-import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
-import org.apache.commons.compress.archivers.zip.ZipFile
-import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
-import org.apache.commons.compress.compressors.xz.XZCompressorInputStream
+import com.niconex.filevibes.fs.LocalFs
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
@@ -17,12 +12,19 @@ import java.io.InputStream
 import java.util.zip.GZIPInputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import org.apache.commons.compress.archivers.sevenz.SevenZFile
+import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
+import org.apache.commons.compress.archivers.zip.ZipFile
+import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
+import org.apache.commons.compress.compressors.xz.XZCompressorInputStream
 
 /** Zips on any mount; unpacks zip, 7z, tar and its compressed forms, gz, bz2 and xz. */
 class Archives(private val meter: Meter, private val cache: File, private val fsOf: (String) -> Fs) {
     private val ops = FileOps(meter, fsOf)
 
-    fun zip(entries: List<Entry>, target: Loc) {
+    /** Zips [entries] into [dir] as [name], or the next free name, and returns the place. */
+    fun zip(entries: List<Entry>, dir: Loc, name: String): Loc {
+        val target = fsOf(dir.mount).freeIn(dir, name, false)
         ops.measure(entries)
         // Built here and sent whole: a server gets one file, written once.
         val temp = File.createTempFile("zip", null, cache)
@@ -38,6 +40,7 @@ class Archives(private val meter: Meter, private val cache: File, private val fs
         } finally {
             temp.delete()
         }
+        return target
     }
 
     private fun add(out: ZipOutputStream, e: Entry, prefix: String, name: String = e.name) {
@@ -47,7 +50,7 @@ class Archives(private val meter: Meter, private val cache: File, private val fs
             if (e.isLink) return
             out.putNextEntry(ZipEntry("$prefix$name/"))
             out.closeEntry()
-            fsOf(e.loc.mount).list(e.loc.path).forEach { add(out, it, "$prefix$name/") }
+            ops.childrenOf(e).forEach { add(out, it, "$prefix$name/") }
         } else {
             out.putNextEntry(ZipEntry(prefix + name).apply { if (e.modified > 0) time = e.modified })
             fsOf(e.loc.mount).read(e.loc.path).use { meter.watch(it).copyTo(out, 1 shl 16) }
@@ -59,9 +62,10 @@ class Archives(private val meter: Meter, private val cache: File, private val fs
     /** Unpacks [archive] into a new folder of [to] and returns that folder. */
     fun extract(archive: Entry, to: Loc): Loc {
         val fs = fsOf(to.mount)
-        val dir = to.child(freeName(archiveStem(archive.name), true) { fs.stat(to.child(it).path) != null })
+        val dir = fs.freeIn(to, archiveStem(archive.name), true)
         fs.mkdir(dir.path)
         val made = hashSetOf("")
+        val files = HashSet<String>()
 
         fun folder(parts: List<String>) {
             for (i in 1..parts.size) {
@@ -85,7 +89,7 @@ class Archives(private val meter: Meter, private val cache: File, private val fs
             folder(parts.dropLast(1))
             val target = Loc(dir.mount, "${dir.path}/${parts.joinToString("/")}")
             // Without a promised size there is no telling a file cut short, only a failing stream.
-            ops.write(target, size, modified, replacing = fs.stat(target.path)?.isDir == false, open = open)
+            ops.write(target, size, modified, replacing = !files.add(target.path.lowercase()) && fs.stat(target.path)?.isDir == false, open = open)
             meter.files++
         }
 

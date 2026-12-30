@@ -59,10 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import coil3.compose.SubcomposeAsyncImage
 import com.niconex.filevibes.R
-import com.niconex.filevibes.data.kind
 import com.niconex.filevibes.fs.Entry
-import com.niconex.filevibes.ops.FileOps
-import com.niconex.filevibes.ops.Meter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -148,25 +145,21 @@ fun TextScreen(entry: Entry) {
             runCatching {
                 val bytes = model.mounts.fs(entry.loc.mount).read(entry.loc.path).use { it.readBytes() }
                 // Refused rather than mangled: what isn't UTF-8 would be saved back as question marks.
-                Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString()
+                bytes.decodeToString(throwOnInvalidSequence = true)
             }
         }
         read.onSuccess { text = it; saved = it }.onFailure {
             model.pop()
-            if (it is java.nio.charset.CharacterCodingException) model.openWith(entry) else model.say(it.explain(res))
+            if (it is java.nio.charset.CharacterCodingException) model.openWith(entry) else model.say(it)
         }
     }
     fun save(then: () -> Unit = {}) {
         val now = text
         saving = true
         scope.launch {
-            val done = withContext(Dispatchers.IO) {
-                runCatching {
-                    FileOps(Meter(), model.mounts::fs).save(entry, now.toByteArray())
-                }
-            }
+            val done = runCatching { model.save(entry, now.toByteArray()) }
             saving = false
-            done.onSuccess { saved = now; model.say(res.getString(R.string.saved)); model.refresh(entry.loc.mount); then() }.onFailure { model.say(it.explain(res)) }
+            done.onSuccess { saved = now; model.say(res.getString(R.string.saved)); then() }.onFailure { model.say(it) }
         }
     }
     BackHandler(changed) { leaving = true }

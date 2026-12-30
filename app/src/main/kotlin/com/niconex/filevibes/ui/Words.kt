@@ -91,15 +91,20 @@ val Protocol.label: Int
         Protocol.App -> R.string.protocol_app
     }
 
-val Category.label: Int
+val Kind.label: Int
     get() = when (this) {
-        Category.Images -> R.string.images
-        Category.Videos -> R.string.videos
-        Category.Audio -> R.string.audio
-        Category.Documents -> R.string.documents
-        Category.Archives -> R.string.archives
-        Category.Apps -> R.string.apps
+        Kind.Folder -> R.string.folder
+        Kind.Image -> R.string.images
+        Kind.Video -> R.string.videos
+        Kind.Audio -> R.string.audio
+        Kind.Document, Kind.Pdf -> R.string.documents
+        Kind.Archive -> R.string.archives
+        Kind.App -> R.string.apps
+        Kind.Code -> R.string.kind_code
+        Kind.Other -> R.string.kind_other
     }
+
+val Category.label: Int get() = kind.label
 
 val Category.kind: Kind
     get() = when (this) {

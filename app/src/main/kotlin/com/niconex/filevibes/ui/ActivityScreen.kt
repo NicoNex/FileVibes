@@ -36,6 +36,10 @@ import com.niconex.filevibes.R
 import com.niconex.filevibes.ops.Transfer
 import kotlinx.coroutines.delay
 
+/** How many transfers are under way. */
+@Composable
+fun AppModel.running(): Int = transfers.all.collectAsState().value.count { it.state.collectAsState().value == Transfer.State.Running }
+
 @Composable
 fun ActivityScreen() {
     val model = LocalModel.current
@@ -45,7 +49,7 @@ fun ActivityScreen() {
         actions = { if (all.isNotEmpty()) TextButton(model.transfers::clearFinished) { Text(stringResource(R.string.clear)) } },
     ) {
         if (all.isEmpty()) Text(stringResource(R.string.no_activity), Modifier.padding(horizontal = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { all.forEach { key(it.id) { TransferCard(it) } } }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { all.forEach { key(it) { TransferCard(it) } } }
         Spacer(Modifier.height(24.dp))
     }
 }

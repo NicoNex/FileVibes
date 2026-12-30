@@ -5,8 +5,6 @@ import android.content.Intent
 import android.media.MediaScannerConnection
 import com.niconex.filevibes.data.Mounts
 import com.niconex.filevibes.fs.Entry
-import com.niconex.filevibes.fs.Fs
-import com.niconex.filevibes.fs.LocalFs
 import com.niconex.filevibes.fs.Loc
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -25,7 +23,7 @@ import kotlinx.coroutines.sync.withPermit
 
 enum class Task { Copy, Move, Delete, Trash, Restore, Compress, Extract }
 
-class Transfer(val id: Int, val task: Task, val entries: List<Entry>, val to: Loc?) {
+class Transfer(val task: Task, val entries: List<Entry>, val to: Loc?) {
     sealed interface State {
         data object Running : State
         data class Done(val trashed: List<Trashed> = emptyList(), val result: Loc? = null) : State
@@ -49,7 +47,6 @@ class Transfers(private val context: Context, private val mounts: Mounts) {
     private val list = MutableStateFlow(emptyList<Transfer>())
     val all = list.asStateFlow()
     val finished = MutableSharedFlow<Transfer>(extraBufferCapacity = 16)
-    private var nextId = 1
 
     fun copy(chosen: List<Entry>, to: Loc, onConflict: OnConflict, move: Boolean) = chosen.outermost().let { entries ->
         start(if (move) Task.Move else Task.Copy, entries, to) { ops, _ ->
@@ -73,7 +70,7 @@ class Transfers(private val context: Context, private val mounts: Mounts) {
                 entries.map {
                     meter.check()
                     meter.current = it.name
-                    Trash.put(mounts.fs(it.loc.mount) as LocalFs, it).also { meter.files++ }
+                    Trash.put(mounts.disk(it.loc.mount), it).also { meter.files++ }
                 },
             )
         }
@@ -81,18 +78,18 @@ class Transfers(private val context: Context, private val mounts: Mounts) {
 
     fun restore(items: List<Trashed>) = start(Task.Restore, items.map { it.entry }, null) { _, meter ->
         meter.totalFiles = items.size
-        scan(items.map { Trash.restore(mounts.fs(it.entry.loc.mount) as LocalFs, it).also { meter.files++ } })
+        scan(items.map { Trash.restore(mounts.disk(it.entry.loc.mount), it).also { meter.files++ } })
         Transfer.State.Done()
     }
 
     fun drop(items: List<Trashed>) = start(Task.Delete, items.map { it.entry }, null) { _, meter ->
         meter.totalFiles = items.size
-        items.forEach { meter.check(); Trash.drop(mounts.fs(it.entry.loc.mount) as LocalFs, it); meter.files++ }
+        items.forEach { meter.check(); Trash.drop(mounts.disk(it.entry.loc.mount), it); meter.files++ }
         Transfer.State.Done()
     }
 
-    fun zip(entries: List<Entry>, target: Loc) = start(Task.Compress, entries, target.parent) { _, meter ->
-        Archives(meter, context.cacheDir, mounts::fs).zip(entries, target)
+    fun zip(entries: List<Entry>, dir: Loc, name: String) = start(Task.Compress, entries, dir) { _, meter ->
+        val target = Archives(meter, context.cacheDir, mounts::fs).zip(entries, dir, name)
         scan(listOf(target))
         Transfer.State.Done(result = target)
     }
@@ -104,11 +101,10 @@ class Transfers(private val context: Context, private val mounts: Mounts) {
     }
 
     private fun start(task: Task, entries: List<Entry>, to: Loc?, work: (FileOps, Meter) -> Transfer.State): Transfer {
-        val transfer = Transfer(synchronized(this) { nextId++ }, task, entries, to)
-        val fsOf: (String) -> Fs = mounts::fs
+        val transfer = Transfer(task, entries, to)
         transfer.job = scope.launch(start = CoroutineStart.LAZY) {
             val end = try {
-                lanes.withPermit { work(FileOps(transfer.meter, fsOf), transfer.meter) }
+                lanes.withPermit { work(FileOps(transfer.meter, mounts::fs), transfer.meter) }
             } catch (_: CancellationException) {
                 Transfer.State.Cancelled
             } catch (e: Exception) {
@@ -125,6 +121,8 @@ class Transfers(private val context: Context, private val mounts: Mounts) {
         return transfer
     }
 
+    val running get() = all.value.filter { it.running }
+    fun cancelAll() = running.forEach { it.cancel() }
     fun clearFinished() = list.update { all -> all.filter { it.running } }
 
     /** Tells the gallery and the players about files that appeared. */

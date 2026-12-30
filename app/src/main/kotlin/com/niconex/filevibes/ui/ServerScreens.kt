@@ -19,8 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -32,7 +32,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ListItemDefaults
@@ -72,7 +71,7 @@ import okio.source
 
 /** A screen opened over the tabs: big title, back arrow, a column no wider than reads well. */
 @Composable
-fun SubScreen(title: String, subtitle: String? = null, actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {}, scrolls: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
+fun SubScreen(title: String, subtitle: String? = null, actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
     val model = LocalModel.current
     val behavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val top = model.stack.last() in TABS
@@ -81,13 +80,13 @@ fun SubScreen(title: String, subtitle: String? = null, actions: @Composable andr
         topBar = {
             LargeFlexibleTopAppBar(
                 { Text(title, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }, subtitle = subtitle?.let { { Text(it) } }, scrollBehavior = behavior, actions = actions,
-                navigationIcon = { if (!top) IconButton(model::pop, shapes = IconButtonDefaults.shapes()) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
+                navigationIcon = { if (!top) BarButton(Icons.AutoMirrored.Rounded.ArrowBack, R.string.back, model::pop) },
             )
         },
     ) { padding ->
         Column(Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize()) {
             Column(
-                Modifier.widthIn(max = 760.dp).fillMaxWidth().then(if (scrolls) Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().imePadding() else Modifier),
+                Modifier.widthIn(max = 760.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().imePadding(),
                 content = content,
             )
         }

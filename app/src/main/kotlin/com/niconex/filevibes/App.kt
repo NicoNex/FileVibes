@@ -15,8 +15,6 @@ import com.niconex.filevibes.data.Vault
 import com.niconex.filevibes.ops.Transfers
 import com.niconex.filevibes.ui.ApkIcons
 import com.niconex.filevibes.ui.RemoteImages
-import org.bouncycastle.jce.provider.BouncyCastleProvider
-import java.security.Security
 
 class App : Application(), SingletonImageLoader.Factory {
     val prefs by lazy { Prefs(this) }
@@ -24,13 +22,6 @@ class App : Application(), SingletonImageLoader.Factory {
     val transfers by lazy { Transfers(this, mounts) }
     val media by lazy { Media(contentResolver, mounts) }
     val ejector by lazy { Ejector(this, mounts) }
-
-    override fun onCreate() {
-        super.onCreate()
-        // Android's own "BC" is cut down; SSH needs the curves and ciphers of the whole one. Last, so TLS keeps its own.
-        Security.removeProvider(BouncyCastleProvider.PROVIDER_NAME)
-        Security.addProvider(BouncyCastleProvider())
-    }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader = ImageLoader.Builder(context)
         .components {

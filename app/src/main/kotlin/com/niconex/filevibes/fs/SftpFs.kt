@@ -1,5 +1,13 @@
 package com.niconex.filevibes.fs
 
+import java.io.FileNotFoundException
+import java.io.InputStream
+import java.nio.file.FileAlreadyExistsException
+import java.security.MessageDigest
+import java.security.PublicKey
+import java.security.Security
+import java.util.Base64
+import java.util.EnumSet
 import net.schmizz.keepalive.KeepAliveProvider
 import net.schmizz.sshj.DefaultConfig
 import net.schmizz.sshj.SSHClient
@@ -13,14 +21,13 @@ import net.schmizz.sshj.sftp.SFTPException
 import net.schmizz.sshj.transport.verification.HostKeyVerifier
 import net.schmizz.sshj.userauth.UserAuthException
 import net.schmizz.sshj.userauth.password.PasswordUtils
-import java.io.FileNotFoundException
-import java.io.IOException
-import java.io.InputStream
-import java.nio.file.FileAlreadyExistsException
-import java.security.MessageDigest
-import java.security.PublicKey
-import java.util.Base64
-import java.util.EnumSet
+import org.bouncycastle.jce.provider.BouncyCastleProvider
+
+/** Android's own "BC" is cut down; SSH needs the curves and ciphers of the whole one. Last, so TLS keeps its own. */
+private val bouncyCastle by lazy {
+    Security.removeProvider(BouncyCastleProvider.PROVIDER_NAME)
+    Security.addProvider(BouncyCastleProvider())
+}
 
 class SftpFs(private val c: Connection) : Fs {
     override val id get() = c.id
@@ -31,6 +38,7 @@ class SftpFs(private val c: Connection) : Fs {
     private fun sftp(): SFTPClient {
         if (ssh?.isConnected == true && ssh?.isAuthenticated == true) sftp?.let { return it }
         close()
+        bouncyCastle
         var seen: String? = null
         val config = DefaultConfig().apply { keepAliveProvider = KeepAliveProvider.KEEP_ALIVE }
         val client = SSHClient(config).apply {
@@ -84,10 +92,8 @@ class SftpFs(private val c: Connection) : Fs {
         client.ls(real).map { entry(client, Loc(id, path).child(it.name), it.path, it.attributes) }
     }
 
-    override fun stat(path: String): Entry? = try {
+    override fun stat(path: String): Entry? = orMissing {
         at(path) { client, real -> entry(client, Loc(id, path), real, client.lstat(real)) }
-    } catch (_: FileNotFoundException) {
-        null
     }
 
     override fun read(path: String, offset: Long): InputStream = at(path) { client, real ->

@@ -5,13 +5,13 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import com.niconex.filevibes.fs.Connection
 import com.niconex.filevibes.fs.Protocol
+import java.net.Inet4Address
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.launch
-import java.net.Inet4Address
 
 private val SERVICES = mapOf(
     "_smb._tcp" to Protocol.Smb, "_nfs._tcp" to Protocol.Nfs, "_sftp-ssh._tcp" to Protocol.Sftp,
@@ -34,7 +34,7 @@ fun discoverServers(context: Context): Flow<List<Connection>> = callbackFlow {
     }
     // Older Androids resolve one service at a time and refuse the rest.
     launch {
-        val servers = LinkedHashMap<String, Connection>()
+        val servers = LinkedHashMap<Pair<String, String>, Connection>()
         for ((info, type) in found) {
             val done = CompletableDeferred<NsdServiceInfo?>()
             @Suppress("DEPRECATION") // its successor needs API 34
@@ -46,9 +46,10 @@ fun discoverServers(context: Context): Flow<List<Connection>> = callbackFlow {
             @Suppress("DEPRECATION")
             val address = resolved.host ?: continue
             val host = address.hostAddress?.substringBefore('%') ?: continue
-            if (address !is Inet4Address && servers.keys.any { it.startsWith("$type ${info.serviceName} ") }) continue
+            val key = type to info.serviceName
+            if (address !is Inet4Address && key in servers) continue
             val protocol = SERVICES.getValue(type)
-            servers["$type ${info.serviceName} "] = Connection(
+            servers[key] = Connection(
                 protocol = protocol, name = info.serviceName, host = host,
                 port = resolved.port.takeIf { it != protocol.port } ?: 0, secure = type != "_webdav._tcp" && type != "_ftp._tcp",
             )

@@ -44,11 +44,28 @@ class FileOps(private val meter: Meter, private val fsOf: (String) -> Fs) {
     /** Many disks ignore case, so "A.jpg" may be the "a.jpg" made a moment ago. */
     private fun Loc.key() = copy(path = path.lowercase())
 
-    /** Adds what [entries] hold to the meter's totals. */
-    fun measure(entries: List<Entry>) {
+    /** Names in the folders written to, in lower case. Asking about each file instead costs a trip to the server, or a whole listing. */
+    private val names = HashMap<Loc, HashSet<String>>()
+
+    private fun existing(dir: Loc, name: String): Entry? {
+        val known = names.getOrPut(dir) { dir.fs.list(dir.path).mapTo(HashSet()) { it.name.lowercase() } }
+        return if (name.lowercase() in known) dir.fs.stat(dir.child(name).path) else null
+    }
+
+    private fun made(place: Loc) {
+        made += place.key()
+        names[place.parent!!]?.add(place.name.lowercase())
+    }
+
+    /** What the folders were found to hold when measured, for the walk that follows. */
+    private val children = HashMap<Loc, List<Entry>>()
+    fun childrenOf(e: Entry): List<Entry> = children.remove(e.loc) ?: e.loc.fs.list(e.loc.path)
+
+    /** Adds what [entries] hold to the meter's totals; [keep] when they are walked again afterwards. */
+    fun measure(entries: List<Entry>, keep: Boolean = true) {
         for (e in entries) {
             meter.check()
-            if (e.isDir && !e.isLink) measure(e.loc.fs.list(e.loc.path))
+            if (e.isTree) measure(e.loc.fs.list(e.loc.path).also { if (keep) children[e.loc] = it }, keep)
             else {
                 meter.totalFiles++
                 meter.totalBytes += e.size.coerceAtLeast(0)
@@ -60,13 +77,14 @@ class FileOps(private val meter: Meter, private val fsOf: (String) -> Fs) {
     fun copy(entries: List<Entry>, to: Loc, onConflict: OnConflict, move: Boolean): List<Loc> {
         entries.firstOrNull { it.isDir && to in it.loc }?.let { throw IntoItself(it.name) }
         made.clear()
+        names.clear()
         val pending = if (move) entries.filter { it.loc.parent != to } else entries
         // On one disk a move is a rename, and nothing needs counting.
         val left = ArrayList<Entry>()
         val done = ArrayList<Loc>()
         for (e in pending) {
             val target = to.child(e.name)
-            if (move && e.loc.mount == to.mount && to.fs.stat(target.path) == null) {
+            if (move && e.loc.mount == to.mount && existing(to, e.name) == null) {
                 meter.current = e.name
                 val renamed = try {
                     to.fs.rename(e.loc.path, target.path)
@@ -75,7 +93,7 @@ class FileOps(private val meter: Meter, private val fsOf: (String) -> Fs) {
                     false // another share, another export: copied below
                 }
                 if (renamed) {
-                    made += target.key()
+                    made(target)
                     done += target
                     continue
                 }
@@ -93,23 +111,22 @@ class FileOps(private val meter: Meter, private val fsOf: (String) -> Fs) {
         meter.current = e.name
         val fs = dir.fs
         var target = dir.child(e.name)
-        val there = fs.stat(target.path)
+        val there = existing(dir, e.name)
         val ours = generateSequence(target.key()) { it.parent }.any { it in made }
         val numbered = there != null && (target == e.loc || there.isDir != e.isDir || (!e.isDir && ours) || (onConflict == OnConflict.KeepBoth && (!e.isDir || top)))
-        if (numbered) target = dir.child(freeName(e.name, e.isDir) { fs.stat(dir.child(it).path) != null })
+        if (numbered) target = dir.child(freeName(e.name, e.isDir) { existing(dir, it) != null })
 
         if (e.isDir) {
-            // A link to a folder may lead anywhere, even back up here.
-            if (e.isLink) {
+            if (!e.isTree) {
                 meter.skipped++
                 return null
             }
             if (there == null || numbered) {
                 fs.mkdir(target.path)
-                made += target.key()
+                made(target)
+                names[target] = HashSet()
             }
-            val children = e.loc.fs.list(e.loc.path)
-            val whole = children.map { copyOne(it, target, onConflict, move) != null }.all { it }
+            val whole = childrenOf(e).map { copyOne(it, target, onConflict, move) != null }.all { it }
             if (move && whole) {
                 // Some servers delete a folder with all it holds, and more may have turned up in it since it was listed.
                 if (e.loc.fs.list(e.loc.path).isEmpty()) e.loc.fs.delete(e.loc.path, true) else meter.skipped++
@@ -124,7 +141,7 @@ class FileOps(private val meter: Meter, private val fsOf: (String) -> Fs) {
             return null
         }
         write(target, e.size, e.modified, replacing = there != null && !numbered) { e.loc.fs.read(e.loc.path) }
-        made += target.key()
+        made(target)
         if (move) e.loc.fs.delete(e.loc.path, false)
         meter.files++
         return target
@@ -157,7 +174,7 @@ class FileOps(private val meter: Meter, private val fsOf: (String) -> Fs) {
         val fs = target.fs
         runCatching { fs.likeness(temp.path, target.path) }
         // Should the connection drop halfway, the old file is still there, and to be seen.
-        val old = target.parent!!.child(freeName(target.name + ".old", false) { fs.stat(target.parent!!.child(it).path) != null })
+        val old = fs.freeIn(target.parent!!, target.name + ".old", false)
         fs.rename(target.path, old.path)
         try {
             fs.rename(temp.path, target.path)
@@ -203,9 +220,9 @@ class FileOps(private val meter: Meter, private val fsOf: (String) -> Fs) {
             meter.current = e.name
             val fs = e.loc.fs
             // A link goes as itself; what it points to stays.
-            if (e.isDir && !e.isLink) delete(fs.list(e.loc.path))
+            if (e.isTree && !fs.deletesTrees) delete(fs.list(e.loc.path))
             try {
-                fs.delete(e.loc.path, e.isDir && !e.isLink)
+                fs.delete(e.loc.path, e.isTree)
             } catch (_: FileNotFoundException) {
                 // Gone already is what was asked for.
             }
@@ -216,7 +233,7 @@ class FileOps(private val meter: Meter, private val fsOf: (String) -> Fs) {
 
 /** Without what lies inside another of them: a search finds a folder and its files alike, and the folder takes them along. */
 fun List<Entry>.outermost(): List<Entry> {
-    val dirs = filter { it.isDir && !it.isLink }.mapTo(HashSet()) { it.loc }
+    val dirs = filter { it.isTree }.mapTo(HashSet()) { it.loc }
     return filter { e -> generateSequence(e.loc.parent) { it.parent }.none { it in dirs } }
 }
 

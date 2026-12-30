@@ -9,14 +9,22 @@ import java.io.InputStream
 import java.nio.file.AccessDeniedException
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.attribute.BasicFileAttributes
 
 /** Built-in storage, an SD card or a USB drive, through the path Android mounted it at. */
 class LocalFs(override val id: String, val root: File) : Fs {
     fun file(path: String) = if (path == "/") root else File(root, path)
 
     private fun entry(path: String, f: File): Entry {
-        val dir = f.isDirectory
-        return Entry(Loc(id, path), dir, if (dir) 0 else f.length(), f.lastModified(), Files.isSymbolicLink(f.toPath()))
+        // One question to the disk, where File asks one for each fact.
+        val own = try {
+            Files.readAttributes(f.toPath(), BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+        } catch (_: IOException) {
+            return Entry(Loc(id, path), false)
+        }
+        val a = if (own.isSymbolicLink) runCatching { Files.readAttributes(f.toPath(), BasicFileAttributes::class.java) }.getOrDefault(own) else own
+        return Entry(Loc(id, path), a.isDirectory, if (a.isDirectory) 0 else a.size(), a.lastModifiedTime().toMillis(), own.isSymbolicLink)
     }
 
     override fun list(path: String): List<Entry> {
