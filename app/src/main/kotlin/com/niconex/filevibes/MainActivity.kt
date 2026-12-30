@@ -50,6 +50,8 @@ class MainActivity : ComponentActivity() {
 
     private fun answer(intent: Intent) {
         if (intent.action != Intent.ACTION_VIEW && intent.action != DownloadManager.ACTION_VIEW_DOWNLOADS) return
+        // Without access to the files there is nothing to show yet.
+        if (!model.allowed) { model.waiting = intent; return }
         val folder = model.mounts.asked(intent)
         if (folder != null) model.browse(folder) else if (!FilesApp(this).handOn(intent)) model.say(getString(R.string.cant_open_folder))
     }

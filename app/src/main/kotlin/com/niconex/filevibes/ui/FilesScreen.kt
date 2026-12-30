@@ -81,6 +81,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -110,7 +111,9 @@ import com.niconex.filevibes.fs.Entry
 import com.niconex.filevibes.fs.Loc
 import com.niconex.filevibes.fs.LoginFailed
 import com.niconex.filevibes.fs.UntrustedServer
+import com.niconex.filevibes.ops.Sort
 import com.niconex.filevibes.ops.SortBy
+import com.niconex.filevibes.ops.isArchive
 
 /** One folder on a phone; places beside it on a tablet, and a second folder for moving things across. */
 @Composable
@@ -197,7 +200,6 @@ fun PaneView(pane: Pane, modifier: Modifier, framed: Boolean, active: Boolean = 
 private fun PaneBar(pane: Pane) {
     val model = LocalModel.current
     val prefs = model.prefs
-    var sorting by remember { mutableStateOf(false) }
     var more by remember { mutableStateOf(false) }
     val mount = model.mounts[pane.loc.mount]
     Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp).height(64.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -211,19 +213,7 @@ private fun PaneBar(pane: Pane) {
         IconButton({ prefs.grid = !prefs.grid }, shapes = IconButtonDefaults.shapes()) {
             Icon(if (prefs.grid) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView, stringResource(if (prefs.grid) R.string.as_list else R.string.as_grid))
         }
-        Box {
-            BarButton(Icons.AutoMirrored.Rounded.Sort, R.string.sort) { sorting = true }
-            DropdownMenu(sorting, { sorting = false }, shape = MaterialTheme.shapes.large) {
-                SortBy.entries.forEach { by ->
-                    DropdownMenuItem(
-                        { Text(stringResource(by.label)) }, { prefs.sort = prefs.sort.copy(by = by); sorting = false },
-                        leadingIcon = { RadioButton(prefs.sort.by == by, null) },
-                    )
-                }
-                HorizontalDivider()
-                DropdownMenuItem({ Text(stringResource(R.string.descending)) }, { prefs.sort = prefs.sort.copy(descending = !prefs.sort.descending); sorting = false }, leadingIcon = { Checkbox(prefs.sort.descending, null) })
-            }
-        }
+        SortButton(prefs.sort) { prefs.sort = it }
         Box {
             BarButton(Icons.Rounded.MoreVert, R.string.more) { more = true }
             DropdownMenu(more, { more = false }, shape = MaterialTheme.shapes.large) {
@@ -243,10 +233,29 @@ private fun PaneBar(pane: Pane) {
     }
 }
 
+@Composable
+fun SortButton(sort: Sort, set: (Sort) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    fun pick(to: Sort) { open = false; set(to) }
+    Box {
+        BarButton(Icons.AutoMirrored.Rounded.Sort, R.string.sort) { open = true }
+        DropdownMenu(open, { open = false }, shape = MaterialTheme.shapes.large) {
+            SortBy.entries.forEach { by ->
+                // The newest and the largest are what people look for first.
+                val falling = by != SortBy.Name && by != SortBy.Type
+                DropdownMenuItem({ Text(stringResource(by.label)) }, { pick(if (by == sort.by) sort else Sort(by, falling)) }, leadingIcon = { RadioButton(sort.by == by, null) })
+            }
+            HorizontalDivider()
+            DropdownMenuItem({ Text(stringResource(R.string.descending)) }, { pick(sort.copy(descending = !sort.descending)) }, leadingIcon = { Checkbox(sort.descending, null) })
+        }
+    }
+}
+
 val SortBy.label: Int
     get() = when (this) {
         SortBy.Name -> R.string.sort_name
         SortBy.Date -> R.string.sort_date
+        SortBy.Added -> R.string.sort_added
         SortBy.Size -> R.string.sort_size
         SortBy.Type -> R.string.sort_type
     }
@@ -268,7 +277,7 @@ fun SelectionBar(listing: Listing) {
 
 /** The way here, each step a way back; the first opens the other places. */
 @Composable
-private fun Crumbs(pane: Pane) {
+fun Crumbs(pane: Pane) {
     val model = LocalModel.current
     val mounts by model.mounts.all.collectAsState()
     val mount = mounts.firstOrNull { it.id == pane.loc.mount }
@@ -308,8 +317,11 @@ fun FileList(listing: Listing, scrolled: Pair<Int, Int>? = null, onScroll: (Pair
     // Rows and tiles both live in a grid: turning one into the other keeps the place.
     val state = remember { LazyGridState(scrolled?.first ?: 0, scrolled?.second ?: 0) }
     DisposableEffect(state) { onDispose { onScroll(state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset) } }
+    // In a new order the list starts over, rather than follow the file that was on top.
+    val order = remember { arrayOf(listing.sort) }
+    SideEffect { if (order[0] != listing.sort) { order[0] = listing.sort; state.requestScrollToItem(0) } }
     fun tap(e: Entry) = if (listing.selected.isNotEmpty()) listing.toggle(e) else if (onOpen != null) onOpen(e) else model.open(e, files)
-    fun hold(e: Entry) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); listing.toggle(e) }
+    fun hold(e: Entry) { if (!listing.selectable) return tap(e); haptics.performHapticFeedback(HapticFeedbackType.LongPress); listing.toggle(e) }
     // Tiles have no room for where a file is.
     val grid = model.prefs.grid && !where
     LazyVerticalGrid(
@@ -321,20 +333,20 @@ fun FileList(listing: Listing, scrolled: Pair<Int, Int>? = null, onScroll: (Pair
         itemsIndexed(files, key = { _, e -> e.loc.toString() }, contentType = { _, _ -> grid }) { i, e ->
             val selected = e.loc in listing.selected
             if (grid) FileTile(e, selected, { tap(e) }, { hold(e) }, Modifier.animateItem())
-            else FileRow(e, selected, i, files.size, where, { tap(e) }, { hold(e) }, Modifier.animateItem())
+            else FileRow(e, selected, i, files.size, where, listing.sort.by == SortBy.Added, { tap(e) }, { hold(e) }, Modifier.animateItem())
         }
     }
 }
 
 @Composable
-fun FileRow(e: Entry, selected: Boolean, index: Int, count: Int, where: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier = Modifier) {
+fun FileRow(e: Entry, selected: Boolean, index: Int, count: Int, where: Boolean, byAdded: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     SegmentedListItem(
         selected = selected, onClick = onClick, onLongClick = onLongClick, modifier = modifier,
         shapes = ListItemDefaults.segmentedShapes(index, count), colors = rowColors(),
         leadingContent = { FileBadge(e, selected, 44.dp) },
         supportingContent = {
-            val facts = listOf(if (e.isDir) "" else size(e.size), date(context, e.modified)).filter { it.isNotEmpty() }.joinToString("   ")
+            val facts = listOf(if (e.isDir) "" else size(e.size), date(context, if (byAdded) e.added else e.modified)).filter { it.isNotEmpty() }.joinToString("   ")
             Text(if (where) e.loc.parent!!.path else facts, maxLines = 1, overflow = TextOverflow.Ellipsis)
         },
         trailingContent = if (where && !e.isDir) ({ Text(size(e.size)) }) else null,
@@ -407,14 +419,19 @@ fun SelectionTools(listing: Listing, pane: Pane? = null) {
                     DropdownMenuItem({ Text(stringResource(R.string.move_across)) }, act { model.paste(other.loc, Clip(chosen, move = true)); pane.clearSelection() })
                     HorizontalDivider()
                 }
+                DropdownMenuItem({ Text(stringResource(R.string.move_to)) }, act { model.chooseDestination(listing, move = true) })
+                DropdownMenuItem({ Text(stringResource(R.string.copy_to)) }, act { model.chooseDestination(listing, move = false) })
+                if (pane != null) DropdownMenuItem({ Text(stringResource(R.string.duplicate)) }, act { model.paste(pane.loc, Clip(chosen, move = false)); pane.clearSelection() })
                 DropdownMenuItem({ Text(stringResource(R.string.rename)) }, act { model.dialog = Dialog.Rename(chosen); listing.clearSelection() })
                 if (one != null && !one.isDir) DropdownMenuItem({ Text(stringResource(R.string.open_with)) }, act { model.openWith(one, choose = true) })
                 if (pane == null && one != null) DropdownMenuItem({ Text(stringResource(R.string.show_in_folder)) }, act { model.browse(one.loc.parent!!) })
                 if (pane != null) DropdownMenuItem({ Text(stringResource(R.string.compress)) }, act { model.dialog = Dialog.Compress(chosen, pane.loc) })
+                if (one != null && !one.isDir && isArchive(one.name)) DropdownMenuItem({ Text(stringResource(R.string.extract)) }, act { model.dialog = Dialog.Extract(one); listing.clearSelection() })
                 if (one?.isDir == true) DropdownMenuItem(
                     { Text(stringResource(if (one.loc in model.prefs.favorites) R.string.unpin else R.string.pin)) },
                     act { model.toggleFavorite(one.loc); listing.clearSelection() },
                 )
+                DropdownMenuItem({ Text(stringResource(R.string.copy_path)) }, act { model.copyPath(chosen); listing.clearSelection() })
                 DropdownMenuItem({ Text(stringResource(R.string.details)) }, act { model.dialog = Dialog.Info(chosen) })
             }
         }
@@ -454,7 +471,7 @@ fun Empty(text: String, action: @Composable () -> Unit = {}) = Column(
 }
 
 @Composable
-private fun Problem(pane: Pane, error: Exception) {
+fun Problem(pane: Pane, error: Exception) {
     val model = LocalModel.current
     Empty(error.explain(LocalResources.current)) {
         if (error is LoginFailed || error is UntrustedServer) Button({ model.resolve(pane.loc.mount, error) }) { Text(stringResource(if (error is LoginFailed) R.string.sign_in else R.string.check_key)) }

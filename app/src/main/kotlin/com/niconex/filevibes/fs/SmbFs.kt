@@ -1,8 +1,8 @@
 package com.niconex.filevibes.fs
 
 import com.hierynomus.msdtyp.AccessMask
-import com.hierynomus.msdtyp.FileTime
 import com.hierynomus.mserref.NtStatus
+import com.hierynomus.msdtyp.FileTime
 import com.hierynomus.msfscc.FileAttributes
 import com.hierynomus.msfscc.fileinformation.FileBasicInformation
 import com.hierynomus.mssmb2.SMB2CreateDisposition
@@ -110,10 +110,13 @@ class SmbFs(private val c: Connection) : Fs {
             share.list(rel).filter { it.fileName != "." && it.fileName != ".." }.map {
                 val dir = it.fileAttributes and FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value != 0L
                 val link = it.fileAttributes and FileAttributes.FILE_ATTRIBUTE_REPARSE_POINT.value != 0L
-                Entry(here.child(it.fileName), dir, if (dir) 0 else it.endOfFile, it.lastWriteTime.toEpochMillis(), link)
+                Entry(here.child(it.fileName), dir, if (dir) 0 else it.endOfFile, it.lastWriteTime.toEpochMillis(), link, added = added(it.creationTime, it.lastWriteTime))
             }
         }
     }
+
+    /** Some servers leave the date of creation at zero, which is the year 1601. */
+    private fun added(created: FileTime, written: FileTime) = created.toEpochMillis().takeIf { it > 0 } ?: written.toEpochMillis()
 
     override fun stat(path: String): Entry? {
         if (full(path).isEmpty()) return io { session(); Entry(Loc(id, path), true) }
@@ -123,7 +126,7 @@ class SmbFs(private val c: Connection) : Fs {
                 val info = share.getFileInformation(rel)
                 val dir = info.standardInformation.isDirectory
                 val link = info.basicInformation.fileAttributes and FileAttributes.FILE_ATTRIBUTE_REPARSE_POINT.value != 0L
-                Entry(Loc(id, path), dir, if (dir) 0 else info.standardInformation.endOfFile, info.basicInformation.lastWriteTime.toEpochMillis(), link)
+                Entry(Loc(id, path), dir, if (dir) 0 else info.standardInformation.endOfFile, info.basicInformation.lastWriteTime.toEpochMillis(), link, added = added(info.basicInformation.creationTime, info.basicInformation.lastWriteTime))
             }
         }
     }

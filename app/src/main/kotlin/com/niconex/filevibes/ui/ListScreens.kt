@@ -24,8 +24,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
@@ -39,16 +41,19 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
@@ -65,18 +70,41 @@ import com.niconex.filevibes.fs.Fs
 import com.niconex.filevibes.fs.Loc
 import com.niconex.filevibes.ops.Trash
 import com.niconex.filevibes.ops.Trashed
+import com.niconex.filevibes.ops.Sort
 import com.niconex.filevibes.ops.sortedWith
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 /** Reloads after anything that changed files, the first time included. */
 @Composable
 private fun OnChange(block: suspend () -> Unit) = LaunchedEffect(LocalModel.current.changes) { block() }
+
+private class SortedListing(model: AppModel, first: Sort) : Listing(model) {
+    /** The files and the order they are in, which change together. */
+    var arranged by mutableStateOf(emptyList<Entry>() to first)
+    override val shown get() = arranged.first
+    override val sort get() = arranged.second
+}
+
+/** Files from all over, too many to put in [order] on the main thread. */
+@Composable
+private fun rememberSorted(order: () -> Sort): Listing {
+    val model = LocalModel.current
+    val listing = remember { SortedListing(model, order()) }
+    LaunchedEffect(listing) {
+        snapshotFlow { listing.entries to order() }.collectLatest { (files, sort) ->
+            listing.arranged = withContext(Dispatchers.Default) { files.sortedWith(sort) } to sort
+        }
+    }
+    return listing
+}
 
 /** A listing under a title, with the tools for whatever is selected. */
 @Composable
@@ -88,7 +116,7 @@ private fun ListScreen(listing: Listing, bar: @Composable () -> Unit, empty: Str
             header()
             when {
                 listing.shown.isNotEmpty() -> FileList(listing, where = where, onOpen = onOpen)
-                listing.loading -> Waiting()
+                listing.loading || listing.entries.isNotEmpty() -> Waiting()
                 listing.error != null -> Empty(listing.error!!.explain(LocalResources.current))
                 else -> Empty(empty)
             }
@@ -98,21 +126,52 @@ private fun ListScreen(listing: Listing, bar: @Composable () -> Unit, empty: Str
 }
 
 @Composable
-private fun TitleBar(title: String, actions: @Composable () -> Unit = {}) {
+private fun TitleBar(title: String, icon: ImageVector = Icons.AutoMirrored.Rounded.ArrowBack, actions: @Composable () -> Unit = {}) {
     val model = LocalModel.current
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(64.dp), verticalAlignment = Alignment.CenterVertically) {
-        BarButton(Icons.AutoMirrored.Rounded.ArrowBack, R.string.back, model::pop)
+        BarButton(icon, R.string.back, model::pop)
         Text(title, Modifier.weight(1f).padding(start = 4.dp), style = MaterialTheme.typography.titleLargeEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
         actions()
+    }
+}
+
+/** Walks the folders of every place to say where the files go. */
+@Composable
+fun DestinationScreen(screen: Screen.Destination) {
+    val (clip, pane) = screen
+    val model = LocalModel.current
+    // A folder made on the way shows up.
+    LaunchedEffect(Unit) { snapshotFlow { model.changes }.drop(1).collect { pane.refresh() } }
+    BackHandler(pane.canGoBack, pane::back)
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).statusBarsPadding().navigationBarsPadding()) {
+        TitleBar(stringResource(if (clip.move) R.string.move_to else R.string.copy_to), Icons.Rounded.Close) {
+            BarButton(Icons.Rounded.CreateNewFolder, R.string.new_folder) { model.dialog = Dialog.NewItem(pane.loc, folder = true) }
+        }
+        Crumbs(pane)
+        Box(Modifier.weight(1f)) {
+            val error = pane.error
+            when {
+                error != null -> Problem(pane, error)
+                pane.shown.isNotEmpty() -> key(pane.loc) { FileList(pane, onOpen = { pane.open(it.loc) }) }
+                pane.loading -> Waiting()
+                else -> Empty(stringResource(R.string.no_folders))
+            }
+        }
+        Button(
+            // The button stays under the finger while the screen leaves.
+            { if (model.stack.last() == screen) { model.pop(); model.paste(pane.loc, clip) } }, Modifier.fillMaxWidth().padding(16.dp).height(56.dp),
+            enabled = pane.error == null && !(clip.move && clip.entries.all { it.loc.parent == pane.loc }),
+        ) { Text(stringResource(if (clip.move) R.string.move_here else R.string.copy_here)) }
     }
 }
 
 @Composable
 fun CollectionScreen(category: Category) {
     val model = LocalModel.current
-    val listing = remember { Listing(model) }
+    val prefs = model.prefs
+    val listing = rememberSorted { prefs.collectionSort }
     OnChange { listing.load { model.media.of(category) } }
-    ListScreen(listing, { TitleBar(stringResource(category.label)) }, stringResource(R.string.empty_category), where = category != Category.Images && category != Category.Videos)
+    ListScreen(listing, { TitleBar(stringResource(category.label)) { SortButton(prefs.collectionSort) { prefs.collectionSort = it } } }, stringResource(R.string.empty_category), where = category != Category.Images && category != Category.Videos)
 }
 
 @Composable
@@ -171,7 +230,7 @@ private suspend fun walk(fs: Fs, from: String, hidden: Boolean, visit: (Entry) -
 @Composable
 fun SearchScreen(from: Loc) {
     val model = LocalModel.current
-    val listing = remember { Listing(model) }
+    val listing = rememberSorted { model.prefs.sort }
     var query by rememberSaveable { mutableStateOf("") }
     var kind by rememberSaveable { mutableStateOf<Kind?>(null) }
     val focus = remember { FocusRequester() }
@@ -201,7 +260,7 @@ fun SearchScreen(from: Loc) {
                 } catch (e: IOException) {
                     listing.error = e
                 }
-                listing.entries = found.sortedWith(model.prefs.sort)
+                listing.entries = found
             }
         } finally {
             listing.loading = false
@@ -223,7 +282,8 @@ fun SearchScreen(from: Loc) {
             )
         },
         header = {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                SortButton(model.prefs.sort) { model.prefs.sort = it }
                 Category.entries.forEach { c -> FilterChip(kind == c.kind, { kind = if (kind == c.kind) null else c.kind }, { Text(stringResource(c.label)) }) }
             }
         },

@@ -10,7 +10,7 @@ import java.nio.file.AccessDeniedException
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import java.nio.file.LinkOption
-import java.nio.file.attribute.BasicFileAttributes
+import java.nio.file.attribute.FileTime
 
 /** Built-in storage, an SD card or a USB drive, through the path Android mounted it at. */
 class LocalFs(override val id: String, val root: File) : Fs {
@@ -19,12 +19,18 @@ class LocalFs(override val id: String, val root: File) : Fs {
     private fun entry(path: String, f: File): Entry {
         // One question to the disk, where File asks one for each fact.
         val own = try {
-            Files.readAttributes(f.toPath(), BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+            Files.readAttributes(f.toPath(), "unix:isDirectory,isSymbolicLink,size,lastModifiedTime,ctime", LinkOption.NOFOLLOW_LINKS)
         } catch (_: IOException) {
             return Entry(Loc(id, path), false)
         }
-        val a = if (own.isSymbolicLink) runCatching { Files.readAttributes(f.toPath(), BasicFileAttributes::class.java) }.getOrDefault(own) else own
-        return Entry(Loc(id, path), a.isDirectory, if (a.isDirectory) 0 else a.size(), a.lastModifiedTime().toMillis(), own.isSymbolicLink)
+        val link = own["isSymbolicLink"] as Boolean
+        val a = if (link) runCatching { Files.readAttributes(f.toPath(), "unix:isDirectory,size,lastModifiedTime") }.getOrDefault(own) else own
+        val dir = a["isDirectory"] as Boolean
+        return Entry(
+            Loc(id, path), dir, if (dir) 0 else a["size"] as Long, (a["lastModifiedTime"] as FileTime).toMillis(), link,
+            // shortcut: Linux has no date of arrival, and this one also moves on a rename or an edit; the media index knows better, for the files it lists.
+            added = (own["ctime"] as FileTime).toMillis(),
+        )
     }
 
     override fun list(path: String): List<Entry> {

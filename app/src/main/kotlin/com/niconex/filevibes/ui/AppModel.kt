@@ -3,10 +3,12 @@ package com.niconex.filevibes.ui
 import android.app.Application
 import android.content.ActivityNotFoundException
 import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
 import android.os.TransactionTooLargeException
 import androidx.compose.runtime.derivedStateOf
@@ -40,6 +42,7 @@ import com.niconex.filevibes.fs.UntrustedServer
 import com.niconex.filevibes.ops.FileOps
 import com.niconex.filevibes.ops.Meter
 import com.niconex.filevibes.ops.OnConflict
+import com.niconex.filevibes.ops.Sort
 import com.niconex.filevibes.ops.Task
 import com.niconex.filevibes.ops.Transfer
 import com.niconex.filevibes.ops.Trash
@@ -66,6 +69,7 @@ sealed interface Screen {
     data class EditServer(val connection: Connection) : Screen
     data class Pictures(val entries: List<Entry>, val start: Int) : Screen
     data class Text(val entry: Entry) : Screen
+    data class Destination(val clip: Clip, val pane: Pane) : Screen
 }
 
 val TABS = listOf(Screen.Home, Screen.Files, Screen.Activity, Screen.Settings)
@@ -96,6 +100,11 @@ open class Listing(protected val model: AppModel) {
     var error by mutableStateOf<Exception?>(null)
     var selected by mutableStateOf(emptySet<Loc>())
     open val shown: List<Entry> get() = entries
+    /** Off where files are only opened. */
+    open val selectable get() = true
+
+    /** The order [shown] is in. */
+    open val sort: Sort get() = model.prefs.sort
     val selection: List<Entry> get() = shown.filter { it.loc in selected }
     private var job: Job? = null
 
@@ -120,8 +129,10 @@ open class Listing(protected val model: AppModel) {
     }
 }
 
-/** One folder being browsed. */
-class Pane(model: AppModel) : Listing(model) {
+/** One folder being browsed. With [clip], to choose where that goes: only the folders show, without those on their way. */
+class Pane(model: AppModel, private val clip: Clip? = null) : Listing(model) {
+    override val selectable get() = clip == null
+    private val taken = clip?.entries.orEmpty().mapTo(HashSet()) { it.loc }
     var loc by mutableStateOf(Loc(Mounts.PRIMARY, "/"))
         private set
     private val trail = mutableStateListOf<Loc>()
@@ -133,7 +144,7 @@ class Pane(model: AppModel) : Listing(model) {
 
     override val shown by derivedStateOf {
         val prefs = model.prefs
-        entries.filter { (prefs.showHidden || !it.hidden) && (filter.isNullOrBlank() || it.name.contains(filter!!.trim(), ignoreCase = true)) }.sortedWith(prefs.sort)
+        entries.filter { (clip == null || it.isDir && it.loc !in taken) && (prefs.showHidden || !it.hidden) && (filter.isNullOrBlank() || it.name.contains(filter!!.trim(), ignoreCase = true)) }.sortedWith(prefs.sort)
     }
 
     fun open(to: Loc, remember: Boolean = true) {
@@ -191,6 +202,9 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     var allowed by mutableStateOf(Environment.isExternalStorageManager())
         private set
 
+    /** A folder another app asked for before we may read files. */
+    var waiting: Intent? = null
+
     init {
         if (allowed) start()
         viewModelScope.launch { transfers.finished.collect(::onFinished) }
@@ -218,7 +232,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         allowed = Environment.isExternalStorageManager()
         // The group that opens USB drives is given to a process as it starts, so this one makes way for a new one.
         if (allowed && !was) {
-            context.startActivity(Intent.makeRestartActivityTask(ComponentName(context, MainActivity::class.java)))
+            context.startActivity(Intent.makeRestartActivityTask(ComponentName(context, MainActivity::class.java)).apply { waiting?.let { action = it.action; setDataAndType(it.data, it.type) } })
             Runtime.getRuntime().exit(0)
         } else if (allowed) {
             panes.filter { mounts[it.loc.mount]?.root != null }.forEach { it.refresh() }
@@ -300,6 +314,25 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     fun take(listing: Listing, move: Boolean) {
         clip = Clip(listing.selection, move)
         listing.clearSelection()
+    }
+
+    fun chooseDestination(listing: Listing, move: Boolean) {
+        // A second tap finds nothing selected any more.
+        val clip = Clip(listing.selection.ifEmpty { return }, move)
+        push(Screen.Destination(clip, Pane(this, clip).apply { start(clip.entries[0].loc.parent!!) }))
+        listing.clearSelection()
+    }
+
+    fun copyPath(entries: List<Entry>) {
+        val paths = entries.joinToString("\n") { mounts.file(it.loc)?.path ?: it.loc.path }
+        try {
+            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(null, paths))
+        } catch (e: RuntimeException) {
+            if (e.cause !is TransactionTooLargeException) throw e
+            return say(text(R.string.copy_too_many))
+        }
+        // Newer Androids show what was copied themselves.
+        if (Build.VERSION.SDK_INT < 33) say(text(R.string.path_copied))
     }
 
     fun paste(to: Loc = pane.loc, what: Clip? = clip) {
@@ -434,7 +467,12 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         }
         if (refused is Exception) return refused.explain(context.resources)
         withContext(Dispatchers.IO) { mounts.save(connection) }
-        browse(Loc(connection.id, "/"))
+        // Whoever was choosing where files go carries on choosing, on the new server.
+        val picker = stack.filterIsInstance<Screen.Destination>().lastOrNull()
+        if (picker == null) browse(Loc(connection.id, "/")) else {
+            while (stack.last() != picker) pop()
+            picker.pane.open(Loc(connection.id, "/"))
+        }
         return null
     }
 

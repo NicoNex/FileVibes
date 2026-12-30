@@ -65,7 +65,8 @@
     <string name="as_grid">Mostra come griglia</string>
     <string name="sort">Ordina</string>
     <string name="sort_name">Nome</string>
-    <string name="sort_date">Data</string>
+    <string name="sort_date">Data di modifica</string>
+    <string name="sort_added">Data di aggiunta</string>
     <string name="sort_size">Dimensione</string>
     <string name="sort_type">Tipo</string>
     <string name="descending">Decrescente</string>
@@ -96,6 +97,13 @@
     <string name="details">Dettagli</string>
     <string name="copy_across">Copia nell\'altro riquadro</string>
     <string name="move_across">Sposta nell\'altro riquadro</string>
+    <string name="move_to">Sposta in…</string>
+    <string name="copy_to">Copia in…</string>
+    <string name="duplicate">Duplica</string>
+    <string name="copy_path">Copia percorso</string>
+    <string name="copy_too_many">Sono troppi percorsi da copiare insieme. Selezionane meno.</string>
+    <string name="path_copied">Percorso copiato</string>
+    <string name="no_folders">Nessuna cartella qui dentro</string>
     <string name="copy_here">Copia qui</string>
     <string name="move_here">Sposta qui</string>
     <string name="create">Crea</string>

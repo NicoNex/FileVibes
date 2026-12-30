@@ -4,7 +4,7 @@ import com.niconex.filevibes.fs.Entry
 import com.niconex.filevibes.fs.Fs
 import com.niconex.filevibes.fs.Loc
 
-enum class SortBy { Name, Date, Size, Type }
+enum class SortBy { Name, Date, Added, Size, Type }
 
 data class Sort(val by: SortBy = SortBy.Name, val descending: Boolean = false)
 
@@ -48,6 +48,7 @@ fun List<Entry>.sortedWith(sort: Sort): List<Entry> {
     val key: Comparator<Entry> = when (sort.by) {
         SortBy.Name -> byName
         SortBy.Date -> compareBy(Entry::modified)
+        SortBy.Added -> compareBy(Entry::added)
         SortBy.Size -> compareBy(Entry::size)
         SortBy.Type -> compareBy { extension(it.label) }
     }

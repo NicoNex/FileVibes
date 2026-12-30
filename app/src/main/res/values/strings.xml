@@ -66,7 +66,8 @@
     <string name="as_grid">Show as grid</string>
     <string name="sort">Sort</string>
     <string name="sort_name">Name</string>
-    <string name="sort_date">Date</string>
+    <string name="sort_date">Date modified</string>
+    <string name="sort_added">Date added</string>
     <string name="sort_size">Size</string>
     <string name="sort_type">Type</string>
     <string name="descending">Descending</string>
@@ -97,6 +98,13 @@
     <string name="details">Details</string>
     <string name="copy_across">Copy to the other pane</string>
     <string name="move_across">Move to the other pane</string>
+    <string name="move_to">Move to…</string>
+    <string name="copy_to">Copy to…</string>
+    <string name="duplicate">Duplicate</string>
+    <string name="copy_path">Copy path</string>
+    <string name="copy_too_many">That\'s too many paths to copy at once. Select fewer.</string>
+    <string name="path_copied">Path copied</string>
+    <string name="no_folders">No folders in here</string>
     <string name="copy_here">Copy here</string>
     <string name="move_here">Move here</string>
     <string name="create">Create</string>

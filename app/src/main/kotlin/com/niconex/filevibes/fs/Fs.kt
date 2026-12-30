@@ -24,6 +24,8 @@ data class Entry(
     val isLink: Boolean = false,
     /** What the interface shows, where it differs from the path (the original name of something in the trash). */
     val label: String = loc.name,
+    /** When it came to be here, or [modified] where that is not known. */
+    val added: Long = modified,
 ) {
     val name: String get() = loc.name
 

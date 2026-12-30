@@ -135,6 +135,7 @@ private fun Content(screen: Screen) = when (screen) {
     is Screen.Analyze -> AnalyzeScreen(screen.mount)
     is Screen.Pictures -> PicturesScreen(screen.entries, screen.start)
     is Screen.Text -> TextScreen(screen.entry)
+    is Screen.Destination -> DestinationScreen(screen)
 }
 
 @Composable

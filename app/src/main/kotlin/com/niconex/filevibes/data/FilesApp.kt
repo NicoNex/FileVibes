@@ -58,7 +58,9 @@ class FilesApp(private val context: Context) {
 
     /** Passes on what only another files app can open, such as the folder of a cloud drive. */
     fun handOn(intent: Intent): Boolean {
-        val other = able(Intent(intent).setComponent(null).setPackage(null)).firstOrNull { it.packageName != context.packageName } ?: return false
-        return runCatching { context.startActivity(Intent(intent).setClassName(other.packageName, other.name)) }.isSuccess
+        // Only the address goes on. The sender's flags would hand out our own access, to our files and to those of apps that trust us.
+        val clean = Intent(intent.action).setDataAndType(intent.data, intent.type)
+        val other = able(clean).firstOrNull { it.packageName != context.packageName } ?: return false
+        return runCatching { context.startActivity(clean.setClassName(other.packageName, other.name)) }.isSuccess
     }
 }

@@ -47,18 +47,18 @@ enum class Category { Images, Videos, Audio, Documents, Archives, Apps }
 
 /** Android's own index of the shared storage: instant where walking the disks would take minutes. */
 class Media(private val resolver: ContentResolver, private val mounts: Mounts) {
-    private fun query(where: String, limit: Int): List<Entry> {
+    private fun query(where: String, limit: Int? = null): List<Entry> {
         val args = Bundle().apply {
             putString(ContentResolver.QUERY_ARG_SQL_SELECTION, "($where) AND ${FileColumns.DATA} NOT LIKE '%/.%'")
             putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, "${FileColumns.DATE_MODIFIED} DESC")
-            putInt(ContentResolver.QUERY_ARG_LIMIT, limit)
+            if (limit != null) putInt(ContentResolver.QUERY_ARG_LIMIT, limit)
         }
-        val columns = arrayOf(FileColumns.DATA, FileColumns.SIZE, FileColumns.DATE_MODIFIED)
+        val columns = arrayOf(FileColumns.DATA, FileColumns.SIZE, FileColumns.DATE_MODIFIED, FileColumns.DATE_ADDED)
         return resolver.query(MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL), columns, args, null)?.use {
             buildList {
                 while (it.moveToNext()) {
                     val loc = mounts.locate(it.getString(0) ?: continue) ?: continue
-                    add(Entry(loc, false, it.getLong(1), it.getLong(2) * 1000))
+                    add(Entry(loc, false, it.getLong(1), it.getLong(2) * 1000, added = it.getLong(3) * 1000))
                 }
             }
         }.orEmpty()
@@ -73,7 +73,6 @@ class Media(private val resolver: ContentResolver, private val mounts: Mounts) {
             Category.Archives -> endsWith("zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "xz")
             Category.Apps -> endsWith("apk", "apks", "xapk")
         },
-        limit = 10_000,
     )
 
     fun recent(): List<Entry> = query("${FileColumns.MIME_TYPE} IS NOT NULL AND ${FileColumns.SIZE} > 0", limit = 16)

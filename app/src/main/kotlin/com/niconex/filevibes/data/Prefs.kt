@@ -45,6 +45,13 @@ class Prefs(context: Context) {
             descending = value.descending
         }
 
+    /** Of pictures, music and the other kinds, which come from all over. */
+    var collectionSort: Sort by Saved(
+        "collectionSort",
+        { s -> Sort(SortBy.entries.firstOrNull { it.name == s?.substringBefore(' ') } ?: SortBy.Date, s?.endsWith(" up") != true) },
+        { "${it.by}${if (it.descending) "" else " up"}" },
+    )
+
     /** Folders pinned to the home screen. No name or path holds a control character or a line break worth keeping. */
     var favorites: List<Loc> by Saved(
         "favorites",

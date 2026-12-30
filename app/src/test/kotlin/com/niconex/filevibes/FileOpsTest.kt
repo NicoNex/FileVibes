@@ -52,6 +52,15 @@ class FileOpsTest {
         assertEquals(2, all(a).size)
     }
 
+    @Test fun aCopyIsNewHereHoweverOldItsContents() {
+        write(a, "old.txt", "x").setLastModified(1_000_000_000_000)
+        val before = System.currentTimeMillis() - 5_000
+        ops.copy(listOf(at(a, "/old.txt")), Loc("b", "/"), OnConflict.KeepBoth, move = false)
+        val copy = at(b, "/old.txt")
+        assertEquals(1_000_000_000_000, copy.modified)
+        assertTrue(copy.added > before)
+    }
+
     @Test fun conflicts() {
         fun reset() { b.root.deleteRecursively(); b.root.mkdir(); write(a, "f", "new"); write(b, "f", "old") }
         reset()

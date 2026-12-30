@@ -69,6 +69,8 @@ On a wide screen FileVibes shows your drives and servers in a column beside the 
 
 ### Get everyday work done
 
+- **Cut, copy and paste, or pick "Move to…"** and choose the folder, on the phone, a USB drive or a server. Duplicate files and copy their path from the same menu.
+- **Sort by name, date modified, date added, size or type**, in either direction, with folders first.
 - **Copy, move and delete in the background**, with progress and a cancel button in the notification. A cancelled or interrupted copy leaves no half-written file.
 - **Undo a deletion.** Files deleted from the phone or a USB drive wait in the trash for 30 days.
 - **Rename one file or a hundred.** "Trip" becomes `Trip 01.jpg`, `Trip 02.jpg` and so on.
