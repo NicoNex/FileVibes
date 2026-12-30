@@ -1,0 +1,460 @@
+package com.niconex.filevibes.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.NoteAdd
+import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.automirrored.rounded.ViewList
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ContentCut
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Eject
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.VerticalSplit
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FloatingActionButtonMenu
+import androidx.compose.material3.FloatingActionButtonMenuItem
+import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.HorizontalFloatingToolbar
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleFloatingActionButton
+import androidx.compose.material3.ToggleFloatingActionButtonDefaults.animateIcon
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.niconex.filevibes.R
+import com.niconex.filevibes.data.MountKind
+import com.niconex.filevibes.data.Mounts
+import com.niconex.filevibes.fs.Entry
+import com.niconex.filevibes.fs.Loc
+import com.niconex.filevibes.fs.LoginFailed
+import com.niconex.filevibes.fs.UntrustedServer
+import com.niconex.filevibes.ops.SortBy
+
+/** One folder on a phone; places beside it on a tablet, and a second folder for moving things across. */
+@Composable
+fun FilesScreen() {
+    val model = LocalModel.current
+    val width = windowWidth()
+    val two = model.prefs.twoPanes && width == Width.Expanded
+    if (!two && width != Width.Expanded) return PaneView(model.pane, Modifier.fillMaxSize(), framed = false)
+    Row(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(end = 12.dp, top = 8.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        PlacesColumn(Modifier.width(232.dp).fillMaxHeight())
+        if (two) model.panes.forEachIndexed { i, pane ->
+            PaneView(
+                pane, framed = true, active = model.active == i,
+                modifier = Modifier.weight(1f).pointerInput(i) {
+                    // Touching a pane anywhere makes it the one that keys and places act on.
+                    awaitPointerEventScope { while (true) { awaitPointerEvent(PointerEventPass.Initial); model.active = i } }
+                },
+            )
+        } else PaneView(model.pane, Modifier.weight(1f), framed = true)
+    }
+}
+
+@Composable
+private fun PlacesColumn(modifier: Modifier) {
+    val model = LocalModel.current
+    val mounts by model.mounts.all.collectAsState()
+    val here = model.pane.loc
+    val favorites = model.prefs.favorites.filter { f -> mounts.any { it.id == f.mount } }
+
+    @Composable
+    fun place(name: String, icon: androidx.compose.ui.graphics.vector.ImageVector, loc: Loc, eject: (() -> Unit)? = null) = NavigationDrawerItem(
+        label = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        selected = here == loc || (loc.path == "/" && here.mount == loc.mount && favorites.none { it == here }),
+        onClick = { model.pane.start(loc) }, icon = { Icon(icon, null) },
+        badge = eject?.let { { IconButton(it) { Icon(Icons.Rounded.Eject, stringResource(R.string.eject_name, name)) } } },
+    )
+    Column(modifier.verticalScroll(rememberScrollState())) {
+        mounts.forEach { m ->
+            key(m.id) { place(m.name, m.icon, Loc(m.id, "/"), if (m.removable || (m.kind == MountKind.Network && m.online)) ({ model.eject(m) }) else null) }
+        }
+        NavigationDrawerItem({ Text(stringResource(R.string.add_server)) }, false, { model.push(Screen.AddServer) }, icon = { Icon(Icons.Rounded.Add, null) })
+        if (favorites.isNotEmpty()) {
+            HorizontalDivider(Modifier.padding(vertical = 8.dp, horizontal = 16.dp))
+            favorites.forEach { f -> key(f) { place(f.name.ifEmpty { "/" }, Icons.Rounded.Star, f) } }
+        }
+    }
+}
+
+@Composable
+fun PaneView(pane: Pane, modifier: Modifier, framed: Boolean, active: Boolean = true) {
+    val model = LocalModel.current
+    BackHandler(enabled = active && (pane.canGoBack || pane.selected.isNotEmpty() || pane.filter != null)) {
+        if (pane.selected.isNotEmpty()) pane.clearSelection() else if (pane.filter != null) pane.filter = null else pane.back()
+    }
+    Surface(
+        modifier, shape = if (framed) RoundedCornerShape(28.dp) else RoundedCornerShape(0.dp),
+        color = if (!framed) MaterialTheme.colorScheme.surface else if (active) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surface,
+    ) {
+        Box(Modifier.fillMaxSize().then(if (framed) Modifier else Modifier.statusBarsPadding())) {
+            Column {
+                if (pane.selected.isEmpty()) PaneBar(pane) else SelectionBar(pane)
+                Crumbs(pane)
+                PullToRefreshBox(pane.loading && pane.entries.isNotEmpty(), pane::refresh, Modifier.weight(1f)) {
+                    val error = pane.error
+                    when {
+                        error != null -> Problem(pane, error)
+                        pane.loading && pane.entries.isEmpty() -> Waiting()
+                        pane.shown.isEmpty() -> Empty(stringResource(if (pane.filter.isNullOrBlank()) R.string.empty_folder else R.string.nothing_found))
+                        else -> key(pane.loc) { FileList(pane, pane.scroll[pane.loc], onScroll = { pane.scroll[pane.loc] = it }) }
+                    }
+                }
+            }
+            PaneActions(pane, Modifier.align(Alignment.BottomCenter))
+            if (pane.selected.isEmpty() && model.clip == null && pane.error == null) NewButton(pane, Modifier.align(Alignment.BottomEnd))
+        }
+    }
+}
+
+@Composable
+private fun PaneBar(pane: Pane) {
+    val model = LocalModel.current
+    val prefs = model.prefs
+    var sorting by remember { mutableStateOf(false) }
+    var more by remember { mutableStateOf(false) }
+    val mount = model.mounts[pane.loc.mount]
+    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp).height(64.dp), verticalAlignment = Alignment.CenterVertically) {
+        val up = pane.loc.parent
+        if (up != null) IconButton({ pane.open(up) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.up)) }
+        else Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f).padding(start = 4.dp)) {
+            Text(pane.loc.name.ifEmpty { mount?.name.orEmpty() }, style = MaterialTheme.typography.titleLargeEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        IconButton({ model.push(Screen.Search(pane.loc)) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Search, stringResource(R.string.search)) }
+        IconButton({ prefs.grid = !prefs.grid }, shapes = IconButtonDefaults.shapes()) {
+            Icon(if (prefs.grid) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView, stringResource(if (prefs.grid) R.string.as_list else R.string.as_grid))
+        }
+        Box {
+            IconButton({ sorting = true }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.AutoMirrored.Rounded.Sort, stringResource(R.string.sort)) }
+            DropdownMenu(sorting, { sorting = false }) {
+                SortBy.entries.forEach { by ->
+                    DropdownMenuItem(
+                        { Text(stringResource(by.label)) }, { prefs.sort = prefs.sort.copy(by = by); sorting = false },
+                        leadingIcon = { RadioButton(prefs.sort.by == by, null) },
+                    )
+                }
+                HorizontalDivider()
+                DropdownMenuItem({ Text(stringResource(R.string.descending)) }, { prefs.sort = prefs.sort.copy(descending = !prefs.sort.descending); sorting = false }, leadingIcon = { Checkbox(prefs.sort.descending, null) })
+            }
+        }
+        Box {
+            IconButton({ more = true }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.more)) }
+            DropdownMenu(more, { more = false }) {
+                fun act(block: () -> Unit): () -> Unit = { more = false; block() }
+                DropdownMenuItem({ Text(stringResource(R.string.show_hidden)) }, act { prefs.showHidden = !prefs.showHidden }, leadingIcon = { Checkbox(prefs.showHidden, null) })
+                if (windowWidth() == Width.Expanded)
+                    DropdownMenuItem({ Text(stringResource(R.string.two_panes)) }, act { prefs.twoPanes = !prefs.twoPanes; if (!prefs.twoPanes) model.active = 0 }, leadingIcon = { Checkbox(prefs.twoPanes, null) })
+                HorizontalDivider()
+                DropdownMenuItem({ Text(stringResource(R.string.select_all)) }, act(pane::selectAll))
+                DropdownMenuItem({ Text(stringResource(if (pane.loc in prefs.favorites) R.string.unpin else R.string.pin)) }, act { model.toggleFavorite(pane.loc) })
+                DropdownMenuItem({ Text(stringResource(R.string.refresh)) }, act(pane::refresh))
+                DropdownMenuItem({ Text(stringResource(R.string.analyze)) }, act { model.push(Screen.Analyze(pane.loc.mount)) })
+                if (mount != null && (mount.removable || mount.kind == MountKind.Network))
+                    DropdownMenuItem({ Text(stringResource(if (mount.removable) R.string.eject else R.string.disconnect)) }, act { model.eject(mount) }, leadingIcon = { Icon(Icons.Rounded.Eject, null) })
+            }
+        }
+    }
+}
+
+val SortBy.label: Int
+    get() = when (this) {
+        SortBy.Name -> R.string.sort_name
+        SortBy.Date -> R.string.sort_date
+        SortBy.Size -> R.string.sort_size
+        SortBy.Type -> R.string.sort_type
+    }
+
+@Composable
+fun SelectionBar(listing: Listing) {
+    val selection = listing.selection
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(64.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(listing::clearSelection, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Close, stringResource(R.string.clear_selection)) }
+        Text(
+            pluralStringResource(R.plurals.selected, selection.size, selection.size), Modifier.weight(1f).padding(start = 4.dp),
+            style = MaterialTheme.typography.titleLargeEmphasized, maxLines = 1,
+        )
+        val bytes = selection.sumOf { it.size }
+        if (bytes > 0) Text(size(bytes), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        IconButton(listing::selectAll, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.SelectAll, stringResource(R.string.select_all)) }
+    }
+}
+
+/** The way here, each step a way back; the first opens the other places. */
+@Composable
+private fun Crumbs(pane: Pane) {
+    val model = LocalModel.current
+    val mounts by model.mounts.all.collectAsState()
+    val mount = mounts.firstOrNull { it.id == pane.loc.mount }
+    val steps = remember(pane.loc) { generateSequence(pane.loc) { it.parent }.toList().reversed() }
+    val scroll = rememberScrollState()
+    var places by remember { mutableStateOf(false) }
+    LaunchedEffect(pane.loc, scroll.maxValue) { scroll.animateScrollTo(scroll.maxValue) }
+    Row(Modifier.fillMaxWidth().horizontalScroll(scroll).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box {
+            Surface(onClick = { places = true }, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer) {
+                Row(Modifier.height(36.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (mount != null) Icon(mount.icon, stringResource(R.string.places), Modifier.size(18.dp))
+                    Text(mount?.name.orEmpty(), style = MaterialTheme.typography.labelLarge)
+                }
+            }
+            DropdownMenu(places, { places = false }) {
+                mounts.forEach { m -> DropdownMenuItem({ Text(m.name) }, { places = false; pane.open(Loc(m.id, "/")) }, leadingIcon = { Icon(m.icon, null) }) }
+                HorizontalDivider()
+                DropdownMenuItem({ Text(stringResource(R.string.add_server)) }, { places = false; model.push(Screen.AddServer) }, leadingIcon = { Icon(Icons.Rounded.Add, null) })
+            }
+        }
+        steps.drop(1).forEach { step ->
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.outline)
+            TextButton({ pane.open(step) }, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                Text(step.name, color = if (step == pane.loc) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/** Any listing, as rows or tiles. [scrolled] is where it was left. */
+@Composable
+fun FileList(listing: Listing, scrolled: Pair<Int, Int>? = null, onScroll: (Pair<Int, Int>) -> Unit = {}, where: Boolean = false, onOpen: ((Entry) -> Unit)? = null) {
+    val model = LocalModel.current
+    val haptics = LocalHapticFeedback.current
+    val files = listing.shown
+    // Rows and tiles both live in a grid: turning one into the other keeps the place.
+    val state = remember { LazyGridState(scrolled?.first ?: 0, scrolled?.second ?: 0) }
+    DisposableEffect(state) { onDispose { onScroll(state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset) } }
+    fun tap(e: Entry) = if (listing.selected.isNotEmpty()) listing.toggle(e) else if (onOpen != null) onOpen(e) else model.open(e, files)
+    fun hold(e: Entry) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); listing.toggle(e) }
+    val grid = model.prefs.grid
+    LazyVerticalGrid(
+        if (grid) GridCells.Adaptive(108.dp) else GridCells.Fixed(1), Modifier.fillMaxSize(), state,
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 104.dp),
+        verticalArrangement = Arrangement.spacedBy(if (grid) 8.dp else ListItemDefaults.SegmentedGap),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        itemsIndexed(files, key = { _, e -> e.loc.toString() }, contentType = { _, _ -> grid }) { i, e ->
+            val selected = e.loc in listing.selected
+            if (grid) FileTile(e, selected, { tap(e) }, { hold(e) }, Modifier.animateItem())
+            else FileRow(e, selected, i, files.size, where, { tap(e) }, { hold(e) }, Modifier.animateItem())
+        }
+    }
+}
+
+@Composable
+fun FileRow(e: Entry, selected: Boolean, index: Int, count: Int, where: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    SegmentedListItem(
+        selected = selected, onClick = onClick, onLongClick = onLongClick, modifier = modifier,
+        shapes = ListItemDefaults.segmentedShapes(index, count), colors = rowColors(),
+        leadingContent = { FileBadge(e, selected, 44.dp) },
+        supportingContent = {
+            val facts = listOf(if (e.isDir) "" else size(e.size), date(context, e.modified)).filter { it.isNotEmpty() }.joinToString("   ")
+            Text(if (where) e.loc.parent!!.path else facts, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        },
+        trailingContent = if (where && !e.isDir) ({ Text(size(e.size)) }) else null,
+    ) { Text(e.label, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+}
+
+@Composable
+private fun FileTile(e: Entry, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier) {
+    Surface(
+        modifier.clip(MaterialTheme.shapes.large).combinedClickable(onClick = onClick, onLongClick = onLongClick).semantics { this.selected = selected },
+        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1.15f), contentAlignment = Alignment.Center) {
+                FileBadge(e, selected, if (pictureOf(e) != null) maxHeight else maxHeight * 0.75f)
+            }
+            Text(e.label, style = MaterialTheme.typography.labelMedium, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+/** What can be done with the selection, or with what was taken earlier. */
+@Composable
+private fun PaneActions(pane: Pane, modifier: Modifier) {
+    val model = LocalModel.current
+    val clip = model.clip
+    Rising(pane.selected.isNotEmpty(), modifier) { SelectionTools(pane, pane) }
+    Rising(pane.selected.isEmpty() && clip != null && pane == model.pane, modifier) {
+        if (clip != null) HorizontalFloatingToolbar(
+            expanded = true, colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(), modifier = Modifier.padding(16.dp),
+        ) {
+            IconButton({ model.clip = null }) { Icon(Icons.Rounded.Close, stringResource(R.string.cancel)) }
+            Text(pluralStringResource(R.plurals.items, clip.entries.size, clip.entries.size), Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.labelLarge)
+            Button({ model.paste(pane.loc) }, enabled = pane.error == null) {
+                Icon(if (clip.move) Icons.AutoMirrored.Rounded.DriveFileMove else Icons.Rounded.ContentPaste, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(if (clip.move) R.string.move_here else R.string.copy_here))
+            }
+        }
+    }
+}
+
+@Composable
+fun Rising(visible: Boolean, modifier: Modifier, content: @Composable () -> Unit) = AnimatedVisibility(
+    visible, modifier,
+    enter = slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it } + fadeIn(),
+    exit = slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it } + fadeOut(),
+) { content() }
+
+@Composable
+fun SelectionTools(listing: Listing, pane: Pane? = null) {
+    val model = LocalModel.current
+    val chosen = listing.selection
+    var more by remember { mutableStateOf(false) }
+    fun act(block: () -> Unit): () -> Unit = { more = false; block() }
+    HorizontalFloatingToolbar(expanded = true, colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(), modifier = Modifier.padding(16.dp)) {
+        fun toFiles() { if (pane == null) model.show(Screen.Files) }
+        IconButton({ model.take(listing, move = false); toFiles() }) { Icon(Icons.Rounded.ContentCopy, stringResource(R.string.copy)) }
+        IconButton({ model.take(listing, move = true); toFiles() }) { Icon(Icons.Rounded.ContentCut, stringResource(R.string.cut)) }
+        IconButton({ model.share(chosen) }) { Icon(Icons.Rounded.Share, stringResource(R.string.share)) }
+        IconButton({ model.askDelete(chosen); listing.clearSelection() }) { Icon(Icons.Rounded.Delete, stringResource(R.string.delete)) }
+        Box {
+            IconButton({ more = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.more)) }
+            DropdownMenu(more, { more = false }) {
+                val one = chosen.singleOrNull()
+                val other = model.panes.firstOrNull { it !== pane }
+                if (pane != null && model.prefs.twoPanes && windowWidth() == Width.Expanded && other != null) {
+                    DropdownMenuItem({ Text(stringResource(R.string.copy_across)) }, act { model.paste(other.loc, Clip(chosen, move = false)); pane.clearSelection() })
+                    DropdownMenuItem({ Text(stringResource(R.string.move_across)) }, act { model.paste(other.loc, Clip(chosen, move = true)); pane.clearSelection() })
+                    HorizontalDivider()
+                }
+                DropdownMenuItem({ Text(stringResource(R.string.rename)) }, act { model.dialog = Dialog.Rename(chosen); listing.clearSelection() })
+                if (one != null && !one.isDir) DropdownMenuItem({ Text(stringResource(R.string.open_with)) }, act { model.openWith(one, choose = true) })
+                if (pane == null && one != null) DropdownMenuItem({ Text(stringResource(R.string.show_in_folder)) }, act { model.browse(one.loc.parent!!) })
+                if (pane != null) DropdownMenuItem({ Text(stringResource(R.string.compress)) }, act { model.dialog = Dialog.Compress(chosen, pane.loc) })
+                if (one?.isDir == true) DropdownMenuItem(
+                    { Text(stringResource(if (one.loc in model.prefs.favorites) R.string.unpin else R.string.pin)) },
+                    act { model.toggleFavorite(one.loc); listing.clearSelection() },
+                )
+                DropdownMenuItem({ Text(stringResource(R.string.details)) }, act { model.dialog = Dialog.Info(chosen) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun NewButton(pane: Pane, modifier: Modifier) {
+    val model = LocalModel.current
+    var open by remember { mutableStateOf(false) }
+    BackHandler(open) { open = false }
+    FloatingActionButtonMenu(
+        open, modifier = modifier,
+        button = {
+            ToggleFloatingActionButton(open, { open = it }) {
+                Icon(if (checkedProgress > 0.5f) Icons.Rounded.Close else Icons.Rounded.Add, stringResource(R.string.create), Modifier.animateIcon({ checkedProgress }))
+            }
+        },
+    ) {
+        FloatingActionButtonMenuItem({ open = false; model.dialog = Dialog.NewItem(pane.loc, folder = false) }, { Text(stringResource(R.string.new_file)) }, { Icon(Icons.AutoMirrored.Rounded.NoteAdd, null) })
+        FloatingActionButtonMenuItem({ open = false; model.dialog = Dialog.NewItem(pane.loc, folder = true) }, { Text(stringResource(R.string.new_folder)) }, { Icon(Icons.Rounded.CreateNewFolder, null) })
+    }
+}
+
+@Composable
+fun Waiting() = Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator(Modifier.size(64.dp)) }
+
+@Composable
+fun Empty(text: String, action: @Composable () -> Unit = {}) = Column(
+    // Scrollable, so pulling down still refreshes.
+    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 32.dp, vertical = 72.dp),
+    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp),
+) {
+    KindMark(com.niconex.filevibes.data.Kind.Folder, 96.dp)
+    Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+    action()
+}
+
+@Composable
+private fun Problem(pane: Pane, error: Exception) {
+    val model = LocalModel.current
+    Empty(error.explain(LocalResources.current)) {
+        if (error is LoginFailed || error is UntrustedServer) Button({ model.resolve(pane.loc.mount, error) }) { Text(stringResource(if (error is LoginFailed) R.string.sign_in else R.string.check_key)) }
+        else Button(pane::refresh) { Text(stringResource(R.string.retry)) }
+    }
+}

@@ -6,6 +6,7 @@ import java.io.FileNotFoundException
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.nio.file.AccessDeniedException
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 
@@ -20,7 +21,7 @@ class LocalFs(override val id: String, val root: File) : Fs {
 
     override fun list(path: String): List<Entry> {
         val dir = file(path)
-        val names = dir.list() ?: throw if (dir.exists()) IOException("Can't open $dir") else FileNotFoundException("$dir")
+        val names = dir.list() ?: throw if (dir.exists()) AccessDeniedException(path) else FileNotFoundException("$dir")
         val at = Loc(id, path)
         return names.map { entry(at.child(it).path, File(dir, it)) }
     }

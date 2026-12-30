@@ -1,0 +1,66 @@
+package com.niconex.filevibes
+
+import android.os.Bundle
+import android.view.KeyEvent
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.core.view.WindowCompat
+import com.niconex.filevibes.ui.AppModel
+import com.niconex.filevibes.ui.Dialog
+import com.niconex.filevibes.ui.FileVibesTheme
+import com.niconex.filevibes.ui.LocalModel
+import com.niconex.filevibes.ui.Screen
+import com.niconex.filevibes.ui.Shell
+import com.niconex.filevibes.ui.isDark
+
+class MainActivity : ComponentActivity() {
+    private val model: AppModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            val dark = isDark(model.prefs.theme)
+            // The app's theme may differ from the system's, and the status bar's icons follow the app.
+            LaunchedEffect(dark) {
+                WindowCompat.getInsetsController(window, window.decorView).run {
+                    isAppearanceLightStatusBars = !dark
+                    isAppearanceLightNavigationBars = !dark
+                }
+            }
+            CompositionLocalProvider(LocalModel provides model) {
+                FileVibesTheme(model.prefs.theme, model.prefs.wallpaperColors) { Shell() }
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        model.onResume()
+    }
+
+    /** Shortcuts for a tablet's keyboard; a text field being typed in takes its keys first. */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (model.stack.last() != Screen.Files) return super.onKeyDown(keyCode, event)
+        val pane = model.pane
+        val selection = pane.selection
+        when {
+            event.isCtrlPressed && keyCode == KeyEvent.KEYCODE_A -> pane.selectAll()
+            event.isCtrlPressed && keyCode == KeyEvent.KEYCODE_V -> model.paste()
+            event.isCtrlPressed && keyCode == KeyEvent.KEYCODE_F -> model.push(Screen.Search(pane.loc))
+            event.isCtrlPressed && keyCode == KeyEvent.KEYCODE_N -> model.dialog = Dialog.NewItem(pane.loc, folder = true)
+            keyCode == KeyEvent.KEYCODE_F5 -> pane.refresh()
+            selection.isEmpty() -> return super.onKeyDown(keyCode, event)
+            event.isCtrlPressed && keyCode == KeyEvent.KEYCODE_C -> model.take(pane, move = false)
+            event.isCtrlPressed && keyCode == KeyEvent.KEYCODE_X -> model.take(pane, move = true)
+            keyCode == KeyEvent.KEYCODE_FORWARD_DEL -> model.askDelete(selection)
+            keyCode == KeyEvent.KEYCODE_F2 -> model.dialog = Dialog.Rename(selection)
+            else -> return super.onKeyDown(keyCode, event)
+        }
+        return true
+    }
+}

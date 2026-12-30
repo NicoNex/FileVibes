@@ -1,0 +1,433 @@
+package com.niconex.filevibes.ui
+
+import android.app.Application
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Environment
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.niconex.filevibes.MainActivity
+import com.niconex.filevibes.R
+import com.niconex.filevibes.app
+import com.niconex.filevibes.data.Category
+import com.niconex.filevibes.data.Ejected
+import com.niconex.filevibes.data.Ejector
+import com.niconex.filevibes.data.Kind
+import com.niconex.filevibes.data.Mount
+import com.niconex.filevibes.data.MountKind
+import com.niconex.filevibes.data.Mounts
+import com.niconex.filevibes.data.StreamProvider
+import com.niconex.filevibes.data.isText
+import com.niconex.filevibes.data.kind
+import com.niconex.filevibes.data.mimeOf
+import com.niconex.filevibes.fs.Connection
+import com.niconex.filevibes.fs.Entry
+import com.niconex.filevibes.fs.Loc
+import com.niconex.filevibes.fs.LoginFailed
+import com.niconex.filevibes.fs.Protocol
+import com.niconex.filevibes.fs.UntrustedServer
+import com.niconex.filevibes.ops.OnConflict
+import com.niconex.filevibes.ops.Task
+import com.niconex.filevibes.ops.Transfer
+import com.niconex.filevibes.ops.Trash
+import com.niconex.filevibes.ops.isArchive
+import com.niconex.filevibes.ops.sortedWith
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+sealed interface Screen {
+    data object Home : Screen
+    data object Files : Screen
+    data object Activity : Screen
+    data object Settings : Screen
+    data class Collection(val category: Category) : Screen
+    data class Search(val from: Loc) : Screen
+    data class Analyze(val mount: String) : Screen
+    data object Trash : Screen
+    data object AddServer : Screen
+    data class EditServer(val connection: Connection) : Screen
+    data class Pictures(val entries: List<Entry>, val start: Int) : Screen
+    data class Text(val entry: Entry) : Screen
+}
+
+val TABS = listOf(Screen.Home, Screen.Files, Screen.Activity, Screen.Settings)
+
+sealed interface Dialog {
+    data class NewItem(val dir: Loc, val folder: Boolean) : Dialog
+    data class Rename(val entries: List<Entry>) : Dialog
+    data class Delete(val entries: List<Entry>, val canTrash: Boolean) : Dialog
+    data class Conflict(val clip: Clip, val to: Loc, val names: List<String>) : Dialog
+    data class Info(val entries: List<Entry>) : Dialog
+    data class Compress(val entries: List<Entry>, val dir: Loc) : Dialog
+    data class Extract(val archive: Entry) : Dialog
+    data class Trust(val connection: Connection, val server: UntrustedServer) : Dialog
+    data class Login(val connection: Connection) : Dialog
+    data class Forget(val mount: Mount) : Dialog
+    data class Eject(val mount: Mount, val phase: Phase) : Dialog
+    enum class Phase { Busy, Working, Safe, Flushed }
+}
+
+data class Clip(val entries: List<Entry>, val move: Boolean)
+
+class Message(val text: String, val action: String? = null, val run: () -> Unit = {})
+
+/** Files on screen, and which of them are selected. */
+open class Listing(protected val model: AppModel) {
+    var entries by mutableStateOf(emptyList<Entry>())
+    var loading by mutableStateOf(false)
+    var error by mutableStateOf<Exception?>(null)
+    var selected by mutableStateOf(emptySet<Loc>())
+    open val shown: List<Entry> get() = entries
+    val selection: List<Entry> get() = shown.filter { it.loc in selected }
+    private var job: Job? = null
+
+    fun toggle(entry: Entry) { selected = if (entry.loc in selected) selected - entry.loc else selected + entry.loc }
+    fun selectAll() { selected = if (selected.size == shown.size) emptySet() else shown.map { it.loc }.toSet() }
+    fun clearSelection() { selected = emptySet() }
+
+    fun load(onDone: () -> Unit = {}, block: suspend () -> List<Entry>) {
+        job?.cancel()
+        job = model.viewModelScope.launch {
+            loading = true
+            try {
+                // A call to a dead server can't be interrupted, but what it says once we have moved on is not listened to.
+                val list = withContext(Dispatchers.IO) { runCatching { block() } }
+                ensureActive()
+                list.onSuccess { entries = it; error = null; onDone() }.onFailure { error = it as? Exception ?: throw it }
+                selected = selected intersect entries.mapTo(HashSet()) { it.loc }
+            } finally {
+                if (job == coroutineContext[Job]) loading = false
+            }
+        }
+    }
+}
+
+/** One folder being browsed. */
+class Pane(model: AppModel) : Listing(model) {
+    var loc by mutableStateOf(Loc(Mounts.PRIMARY, "/"))
+        private set
+    private val trail = mutableStateListOf<Loc>()
+    val canGoBack get() = trail.isNotEmpty()
+    var filter by mutableStateOf<String?>(null)
+
+    /** Where each folder was scrolled to. */
+    val scroll = HashMap<Loc, Pair<Int, Int>>()
+
+    override val shown by derivedStateOf {
+        val prefs = model.prefs
+        entries.filter { (prefs.showHidden || !it.hidden) && (filter.isNullOrBlank() || it.name.contains(filter!!.trim(), ignoreCase = true)) }.sortedWith(prefs.sort)
+    }
+
+    fun open(to: Loc, remember: Boolean = true) {
+        if (to == loc) return refresh()
+        if (remember) trail += loc
+        go(to)
+    }
+
+    /** Opens [to] as a fresh start: back then leaves the files instead of retracing older steps. */
+    fun start(to: Loc) {
+        trail.clear()
+        go(to)
+    }
+
+    fun back() { trail.removeLastOrNull()?.let(::go) }
+
+    private fun go(to: Loc) {
+        loc = to
+        entries = emptyList()
+        error = null
+        filter = null
+        clearSelection()
+        refresh()
+    }
+
+    fun refresh() {
+        val at = loc
+        load({ model.mounts.answered(at.mount) }) { model.mounts.fs(at.mount).list(at.path) }
+    }
+
+    /** Leaves a mount that is going away. */
+    fun leave(mount: String) {
+        trail.removeAll { it.mount == mount }
+        if (loc.mount == mount) go(Loc(Mounts.PRIMARY, "/"))
+    }
+}
+
+class AppModel(application: Application) : AndroidViewModel(application) {
+    private val context: Context get() = getApplication()
+    val prefs = application.app.prefs
+    val mounts = application.app.mounts
+    val transfers = application.app.transfers
+    val media = application.app.media
+    val ejector = application.app.ejector
+
+    val stack = mutableStateListOf<Screen>(Screen.Home)
+    val panes = listOf(Pane(this), Pane(this))
+    var active by mutableStateOf(0)
+    val pane get() = panes[active]
+    var clip by mutableStateOf<Clip?>(null)
+    var dialog by mutableStateOf<Dialog?>(null)
+    val messages = Channel<Message>(Channel.UNLIMITED)
+    var recent by mutableStateOf(emptyList<Entry>())
+        private set
+    var allowed by mutableStateOf(Environment.isExternalStorageManager())
+        private set
+
+    init {
+        if (allowed) start()
+        viewModelScope.launch { transfers.finished.collect(::onFinished) }
+        viewModelScope.launch {
+            mounts.all.collect { all ->
+                val ids = all.map { it.id }
+                panes.forEach { p -> if (p.loc.mount !in ids && Mounts.PRIMARY in ids) p.leave(p.loc.mount) }
+                val d = dialog
+                if (d is Dialog.Eject && d.phase == Dialog.Phase.Flushed && d.mount.id !in ids) dialog = d.copy(phase = Dialog.Phase.Safe)
+            }
+        }
+        viewModelScope.launch { mounts.torn.collect { say(text(R.string.torn_drive)) } }
+    }
+
+    private fun start() {
+        panes.forEach { it.refresh() }
+        refreshRecent()
+        viewModelScope.launch(Dispatchers.IO) {
+            mounts.all.value.filter { it.root != null && !it.readOnly }.forEach { m -> runCatching { Trash.expire(mounts.fs(m.id) as com.niconex.filevibes.fs.LocalFs) } }
+        }
+    }
+
+    /** Back in front: permissions, disks and files may all have changed meanwhile. */
+    fun onResume() {
+        mounts.refresh()
+        val was = allowed
+        allowed = Environment.isExternalStorageManager()
+        // The group that opens USB drives is given to a process as it starts, so this one makes way for a new one.
+        if (allowed && !was) {
+            context.startActivity(Intent.makeRestartActivityTask(ComponentName(context, MainActivity::class.java)))
+            Runtime.getRuntime().exit(0)
+        } else if (allowed) {
+            panes.filter { mounts[it.loc.mount]?.root != null }.forEach { it.refresh() }
+            refreshRecent()
+        }
+    }
+
+    fun refreshRecent() {
+        viewModelScope.launch { recent = withContext(Dispatchers.IO) { runCatching { media.recent() }.getOrDefault(emptyList()) } }
+    }
+
+    fun text(id: Int, vararg args: Any): String = context.getString(id, *args)
+    fun say(text: String, action: String? = null, run: () -> Unit = {}) { messages.trySend(Message(text, action, run)) }
+
+    // Getting around
+
+    fun show(tab: Screen) {
+        // Home always lies underneath, so back from any tab ends there.
+        stack.clear()
+        stack += Screen.Home
+        if (tab != Screen.Home) stack += tab
+    }
+
+    fun push(screen: Screen) { stack += screen }
+    fun pop() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+
+    fun browse(loc: Loc) {
+        pane.start(loc)
+        show(Screen.Files)
+    }
+
+    fun open(entry: Entry, among: List<Entry> = listOf(entry)) {
+        val kind = entry.kind
+        when {
+            entry.isDir -> if (stack.last() == Screen.Files) pane.open(entry.loc) else browse(entry.loc)
+            kind == Kind.Image -> among.filter { it.kind == Kind.Image }.let { push(Screen.Pictures(it, it.indexOf(entry))) }
+            isArchive(entry.name) -> dialog = Dialog.Extract(entry)
+            isText(entry.name) && entry.size <= TEXT_LIMIT -> push(Screen.Text(entry))
+            else -> openWith(entry)
+        }
+    }
+
+    fun openWith(entry: Entry, choose: Boolean = false) {
+        val uri = StreamProvider.uri(entry.loc)
+        val local = mounts.file(entry.loc) != null
+        val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, if (choose && mimeOf(entry.name) == "application/octet-stream") "*/*" else mimeOf(entry.name))
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK or if (local) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)
+        try {
+            context.startActivity(if (choose) Intent.createChooser(view, entry.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) else view)
+        } catch (_: ActivityNotFoundException) {
+            say(text(R.string.no_app, entry.name))
+        }
+    }
+
+    fun share(entries: List<Entry>) {
+        val uris = ArrayList(entries.filter { !it.isDir }.map { StreamProvider.uri(it.loc) })
+        if (uris.isEmpty()) return say(text(R.string.share_folders))
+        val types = entries.filter { !it.isDir }.map { mimeOf(it.name) }.distinct()
+        val send = Intent(if (uris.size == 1) Intent.ACTION_SEND else Intent.ACTION_SEND_MULTIPLE).apply {
+            type = types.singleOrNull() ?: types.map { it.substringBefore('/') }.distinct().singleOrNull()?.let { "$it/*" } ?: "*/*"
+            if (uris.size == 1) putExtra(Intent.EXTRA_STREAM, uris[0]) else putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+            // The permission to read travels on the clip.
+            clipData = ClipData.newRawUri(null, uris[0]).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    // Changing files
+
+    fun take(listing: Listing, move: Boolean) {
+        clip = Clip(listing.selection, move)
+        listing.clearSelection()
+    }
+
+    fun paste(to: Loc = pane.loc, what: Clip? = clip) {
+        val c = what ?: return
+        viewModelScope.launch {
+            val names = c.entries.filter { it.loc.parent != to }.mapTo(HashSet()) { it.name }
+            val taken = try {
+                withContext(Dispatchers.IO) { mounts.fs(to.mount).list(to.path) }.map { it.name }.filter { it in names }
+            } catch (e: Exception) {
+                return@launch say(e.explain(context.resources))
+            }
+            if (taken.isEmpty()) transfer(c, to, OnConflict.KeepBoth) else dialog = Dialog.Conflict(c, to, taken)
+        }
+    }
+
+    fun transfer(c: Clip, to: Loc, onConflict: OnConflict) {
+        // A cut ends with its paste; a copy can be pasted again.
+        if (c === clip && c.move) clip = null
+        transfers.copy(c.entries, to, onConflict, c.move)
+    }
+
+    fun askDelete(entries: List<Entry>) {
+        val canTrash = prefs.useTrash && entries.all { mounts[it.loc.mount]?.root != null && "/${Trash.DIR}" !in it.loc.path }
+        if (canTrash) transfers.trash(entries) else dialog = Dialog.Delete(entries, canTrash)
+    }
+
+    /** Runs a quick change off the main thread, then shows [dir] again. */
+    private fun change(dir: Loc, block: () -> Unit) {
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { block() }
+            } catch (e: Exception) {
+                say(e.explain(context.resources))
+            }
+            refresh(dir.mount)
+        }
+    }
+
+    fun create(dir: Loc, name: String, folder: Boolean) = change(dir) {
+        val fs = mounts.fs(dir.mount)
+        val path = dir.child(name).path
+        if (fs.stat(path) != null) throw java.nio.file.FileAlreadyExistsException(name)
+        if (folder) fs.mkdir(path) else fs.put(path, ByteArray(0).inputStream(), 0, 0)
+    }
+
+    fun rename(entries: List<Entry>, names: List<String>) = change(entries[0].loc) {
+        entries.zip(names).forEach { (e, name) -> if (e.name != name) mounts.fs(e.loc.mount).rename(e.loc.path, e.loc.parent!!.child(name).path) }
+    }
+
+    fun toggleFavorite(loc: Loc) {
+        prefs.favorites = if (loc in prefs.favorites) prefs.favorites - loc else prefs.favorites + loc
+    }
+
+    fun refresh(mount: String) = panes.filter { it.loc.mount == mount }.forEach { it.refresh() }
+
+    private fun onFinished(t: Transfer) {
+        panes.filter { t.touches(it.loc.mount) }.forEach { it.refresh() }
+        refreshRecent()
+        when (val s = t.state.value) {
+            is Transfer.State.Failed -> say(s.error.explain(context.resources))
+            is Transfer.State.Done -> when {
+                s.trashed.isNotEmpty() -> say(t.doneLabel(context.resources), text(R.string.undo)) { transfers.restore(s.trashed) }
+                t.meter.skipped > 0 -> say(context.resources.getQuantityString(R.plurals.skipped, t.meter.skipped, t.meter.skipped))
+                t.task == Task.Extract && s.result != null -> say(t.doneLabel(context.resources), text(R.string.open)) { browse(s.result) }
+                else -> say(t.doneLabel(context.resources))
+            }
+            else -> Unit
+        }
+    }
+
+    // Disks and servers
+
+    fun eject(mount: Mount, force: Boolean = false) {
+        val busy = transfers.all.value.filter { it.running && it.touches(mount.id) }
+        if (busy.isNotEmpty() && !force) {
+            dialog = Dialog.Eject(mount, Dialog.Phase.Busy)
+            return
+        }
+        viewModelScope.launch {
+            dialog = Dialog.Eject(mount, Dialog.Phase.Working)
+            busy.forEach { it.cancel(); it.join() }
+            // Nothing of ours may keep the disk open, thumbnails being loaded included.
+            panes.forEach { it.leave(mount.id) }
+            if (clip?.entries.orEmpty().any { it.loc.mount == mount.id }) clip = null
+            if (mount.kind == MountKind.Network) {
+                withContext(Dispatchers.IO) { mounts.disconnect(mount.id) }
+                dialog = null
+                return@launch say(text(R.string.disconnected, mount.name))
+            }
+            val done = ejector.eject(mount)
+            if (dialog is Dialog.Eject) dialog = Dialog.Eject(mount, if (done == Ejected.Safe || mounts[mount.id] == null) Dialog.Phase.Safe else Dialog.Phase.Flushed)
+        }
+    }
+
+    fun helper(): Ejector.Helper = runCatching { ejector.helper() }.getOrDefault(Ejector.Helper.Missing)
+
+    fun allowHelper(mount: Mount) {
+        viewModelScope.launch { if (ejector.askHelper()) eject(mount) }
+    }
+
+    /** Tries [connection] and saves it once it answers; what stands in the way is asked about, or returned as text. */
+    suspend fun connect(connection: Connection): String? {
+        val refused = withContext(Dispatchers.IO) {
+            if (connection.protocol == Protocol.App) return@withContext null
+            val fs = connection.open()
+            runCatching { fs.use { it.list("/") } }.exceptionOrNull()
+        }
+        if (refused is UntrustedServer) {
+            dialog = Dialog.Trust(connection, refused)
+            return null
+        }
+        if (refused is Exception) return refused.explain(context.resources)
+        withContext(Dispatchers.IO) { mounts.save(connection) }
+        browse(Loc(connection.id, "/"))
+        return null
+    }
+
+    fun connectSoon(connection: Connection) {
+        viewModelScope.launch { connect(connection)?.let { say(it) } }
+    }
+
+    fun addTree(uri: Uri, name: String) {
+        context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        connectSoon(Connection(protocol = Protocol.App, name = name, host = uri.authority.orEmpty(), path = uri.toString()))
+    }
+
+    /** What a pane's error calls for, beyond reading it. */
+    fun resolve(mount: String, error: Exception) {
+        val c = mounts[mount]?.connection ?: return
+        when (error) {
+            is UntrustedServer -> dialog = Dialog.Trust(c, error)
+            is LoginFailed -> dialog = Dialog.Login(c)
+        }
+    }
+
+    private companion object {
+        const val TEXT_LIMIT = 2_000_000L
+    }
+}
+
+val LocalModel = staticCompositionLocalOf<AppModel> { error("No model") }

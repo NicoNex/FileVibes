@@ -51,6 +51,7 @@ android {
     buildFeatures {
         compose = true
         aidl = true
+        buildConfig = true
     }
     androidResources { generateLocaleConfig = true }
     packaging {
@@ -88,6 +89,7 @@ dependencies {
     implementation(libs.smbj)
     implementation(libs.dcerpc)
     implementation(libs.sshj)
+    implementation(libs.bouncycastle)
     implementation(libs.commons.net)
     implementation(libs.commons.compress)
     implementation(libs.xz)

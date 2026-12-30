@@ -1,0 +1,200 @@
+package com.niconex.filevibes.ui
+
+import android.content.Context
+import android.content.pm.PackageManager
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
+import androidx.compose.material.icons.rounded.Android
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderZip
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.toPath
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Matrix
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.graphics.shapes.Morph
+import androidx.graphics.shapes.RoundedPolygon
+import coil3.ImageLoader
+import coil3.asImage
+import coil3.compose.AsyncImage
+import coil3.decode.DataSource
+import coil3.decode.ImageSource
+import coil3.fetch.FetchResult
+import coil3.fetch.Fetcher
+import coil3.fetch.ImageFetchResult
+import coil3.fetch.SourceFetchResult
+import coil3.key.Keyer
+import coil3.request.Options
+import com.niconex.filevibes.app
+import com.niconex.filevibes.data.Kind
+import com.niconex.filevibes.data.kind
+import com.niconex.filevibes.data.mimeOf
+import com.niconex.filevibes.fs.Entry
+import com.niconex.filevibes.ops.extension
+import okio.buffer
+import okio.source
+import java.io.File
+
+/** Each kind of file has a silhouette of its own, told apart before the icon is read. */
+val Kind.polygon: RoundedPolygon
+    get() = when (this) {
+        Kind.Folder -> MaterialShapes.Square
+        Kind.Image -> MaterialShapes.Cookie9Sided
+        Kind.Video -> MaterialShapes.Slanted
+        Kind.Audio -> MaterialShapes.Cookie12Sided
+        Kind.Document -> MaterialShapes.Arch
+        Kind.Pdf -> MaterialShapes.Pentagon
+        Kind.Archive -> MaterialShapes.Cookie4Sided
+        Kind.App -> MaterialShapes.Clover4Leaf
+        Kind.Code -> MaterialShapes.Gem
+        Kind.Other -> MaterialShapes.Circle
+    }
+
+val Kind.icon: ImageVector
+    get() = when (this) {
+        Kind.Folder -> Icons.Rounded.Folder
+        Kind.Image -> Icons.Rounded.Image
+        Kind.Video -> Icons.Rounded.Movie
+        Kind.Audio -> Icons.Rounded.MusicNote
+        Kind.Document -> Icons.Rounded.Description
+        Kind.Pdf -> Icons.Rounded.PictureAsPdf
+        Kind.Archive -> Icons.Rounded.FolderZip
+        Kind.App -> Icons.Rounded.Android
+        Kind.Code -> Icons.Rounded.Code
+        Kind.Other -> Icons.AutoMirrored.Rounded.InsertDriveFile
+    }
+
+/** Container and content colours. Folders take the manila of the brand palette, or its match in the wallpaper's. */
+val Kind.colors: Pair<Color, Color>
+    @Composable get() = MaterialTheme.colorScheme.run {
+        when (this@colors) {
+            Kind.Folder, Kind.Archive -> secondaryContainer to onSecondaryContainer
+            Kind.Image, Kind.Document, Kind.App -> primaryContainer to onPrimaryContainer
+            Kind.Video, Kind.Audio, Kind.Pdf -> tertiaryContainer to onTertiaryContainer
+            Kind.Code, Kind.Other -> surfaceContainerHighest to onSurfaceVariant
+        }
+    }
+
+class MorphShape(private val morph: Morph, private val progress: Float) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val path: Path = morph.toPath(progress)
+        path.transform(Matrix().apply { scale(size.width, size.height) })
+        return Outline.Generic(path)
+    }
+}
+
+/** The file's thumbnail or its kind's shape, which turns into a ticked one when [selected]. */
+@Composable
+fun FileBadge(entry: Entry, selected: Boolean, size: Dp, modifier: Modifier = Modifier) {
+    val kind = entry.kind
+    val picture = pictureOf(entry)
+    val progress by animateFloatAsState(if (selected) 1f else 0f, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "badge")
+    Box(modifier.size(size), contentAlignment = Alignment.Center) {
+        if (picture != null && progress < 0.05f) {
+            AsyncImage(
+                picture, contentDescription = null, contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(size / 4)).background(kind.colors.first),
+            )
+            if (kind == Kind.Video) KindMark(kind, size * 0.45f)
+        } else {
+            val morph = remember(kind) { Morph(if (picture != null) MaterialShapes.Square else kind.polygon, MaterialShapes.Sunny) }
+            val (container, content) = if (selected) MaterialTheme.colorScheme.run { primary to onPrimary } else kind.colors
+            // Springs overshoot; a morph past its ends would turn inside out.
+            Box(Modifier.fillMaxSize().clip(MorphShape(morph, progress.coerceIn(0f, 1f))).background(container), contentAlignment = Alignment.Center) {
+                Icon(if (selected) Icons.Rounded.Check else if (entry.isLink) Icons.Rounded.Link else kind.icon, null, Modifier.size(size * 0.5f), tint = content)
+            }
+        }
+    }
+}
+
+@Composable
+fun KindMark(kind: Kind, size: Dp, modifier: Modifier = Modifier) {
+    val (container, content) = kind.colors
+    val shape = remember(kind) { MorphShape(Morph(kind.polygon, kind.polygon), 0f) }
+    Box(modifier.size(size).clip(shape).background(container), contentAlignment = Alignment.Center) {
+        Icon(kind.icon, null, Modifier.size(size * 0.5f), tint = content)
+    }
+}
+
+/** What to load a preview from, or null for a file without one. */
+@Composable
+fun pictureOf(entry: Entry): Any? {
+    val mounts = LocalModel.current.mounts
+    return remember(entry) {
+        val file = mounts.file(entry.loc)
+        when (entry.kind) {
+            Kind.Image -> file ?: entry.takeIf { it.size in 1..RemoteImages.LIMIT }
+            Kind.Video -> file
+            Kind.App -> file?.takeIf { extension(it.name) == "apk" }
+            else -> null
+        }
+    }
+}
+
+/** An app package's own icon. */
+class ApkIcons(private val context: Context, private val file: File) : Fetcher {
+    override suspend fun fetch(): FetchResult? {
+        val pm = context.packageManager
+        val info = pm.getPackageArchiveInfo(file.path, PackageManager.GET_META_DATA)?.applicationInfo ?: return null
+        info.sourceDir = file.path
+        info.publicSourceDir = file.path
+        return ImageFetchResult(info.loadIcon(pm).asImage(), isSampled = false, DataSource.DISK)
+    }
+
+    class Factory(private val context: Context) : Fetcher.Factory<coil3.Uri> {
+        override fun create(data: coil3.Uri, options: Options, imageLoader: ImageLoader) =
+            data.path?.takeIf { it.endsWith(".apk", ignoreCase = true) }?.let { ApkIcons(context, File(it)) }
+    }
+}
+
+/** Pictures on a server, read straight from it: through our own provider this process would wait on itself. */
+class RemoteImages(private val entry: Entry, private val options: Options) : Fetcher {
+    override suspend fun fetch(): FetchResult {
+        val stream = options.context.app.mounts.fs(entry.loc.mount).read(entry.loc.path)
+        return SourceFetchResult(ImageSource(stream.source().buffer(), options.fileSystem), mimeOf(entry.name), DataSource.NETWORK)
+    }
+
+    class Factory(private val context: Context) : Fetcher.Factory<Entry> {
+        override fun create(data: Entry, options: Options, imageLoader: ImageLoader) =
+            if (context.app.mounts.file(data.loc) == null) RemoteImages(data, options) else null
+    }
+
+    object Key : Keyer<Entry> {
+        override fun key(data: Entry, options: Options) = "${data.loc}:${data.modified}:${data.size}"
+    }
+
+    companion object {
+        const val LIMIT = 25_000_000L
+    }
+}

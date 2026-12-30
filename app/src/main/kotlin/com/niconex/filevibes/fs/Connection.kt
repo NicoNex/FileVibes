@@ -3,7 +3,12 @@ package com.niconex.filevibes.fs
 import kotlinx.serialization.Serializable
 import java.util.UUID
 
-enum class Protocol(val port: Int) { Smb(445), Nfs(0), Sftp(22), Ftp(21), WebDav(443) }
+enum class Protocol(val port: Int) {
+    Smb(445), Nfs(0), Sftp(22), Ftp(21), WebDav(443),
+
+    /** A folder picked from another app; its address is the tree uri in [Connection.path]. */
+    App(0),
+}
 
 /** A server as the user saved it. */
 @Serializable
@@ -36,6 +41,7 @@ data class Connection(
         Protocol.Sftp -> SftpFs(this)
         Protocol.Ftp -> FtpFs(this)
         Protocol.WebDav -> WebDavFs(this)
+        Protocol.App -> error("Opened by Mounts, which has a context")
     }
 }
 
