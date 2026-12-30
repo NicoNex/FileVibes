@@ -17,7 +17,7 @@
 <p align="center">
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/01_home.png" width="240" alt="FileVibes home screen: free space on the phone, a USB drive with an eject button, and SFTP, NFS and SMB servers">
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/02_server_files.png" width="240" alt="Photo thumbnails from a Windows SMB share in the FileVibes Android file manager">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/08_files_dark.png" width="240" alt="Three files selected in FileVibes with the dark theme">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/08_files_dark.png" width="240" alt="A folder and two files selected in FileVibes with the dark theme">
 </p>
 
 Your photos are on the phone, your films are on the NAS and the file you need is on a USB stick. FileVibes puts them on one screen, and copies between any two of them.
@@ -77,6 +77,10 @@ On a wide screen FileVibes shows your drives and servers in a column beside the 
 - **Find what fills your storage.** The analysis lists the largest files and folders.
 - **View pictures and edit text files** without leaving the app, and compute a file's SHA-256.
 
+### Make it your default files app
+
+In **Settings**, tap **Default files app**, choose FileVibes and then **Always**. When another app opens a folder, it opens in FileVibes. Android asks again the first time an app opens your downloads or a whole drive.
+
 ### Make it yours
 
 FileVibes follows Material 3 Expressive, with springy motion and a shape for each kind of file. Take the colours from your wallpaper or use FileVibes' own ink and manila, in light or dark. It speaks English and Italian.
@@ -102,6 +106,9 @@ Many NFS servers refuse connections from high port numbers, the only ones Androi
 
 **How does it relate to VibeNFS?**
 [VibeNFS](https://github.com/NicoNex/VibesNFS) is a sibling app that puts NFS shares in Android's own Files app and file picker. FileVibes uses the same NFS client and can also open folders mounted by VibeNFS.
+
+**Can it replace Android's file picker?**
+Android keeps the window where apps ask you to pick or save a file for its own Files app. FileVibes can be the default for opening folders, drives and downloads.
 
 **Can it open password-protected archives?**
 Not yet.

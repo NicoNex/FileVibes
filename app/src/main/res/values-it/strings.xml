@@ -185,6 +185,10 @@
     <string name="language_text">Inglese e italiano</string>
     <string name="use_trash">Sposta i file eliminati nel cestino</string>
     <string name="use_trash_text">Puoi ripristinarli per %1$d giorni. I file sui server vengono sempre eliminati subito.</string>
+    <string name="default_app">App file predefinita</string>
+    <string name="default_app_off">Tocca, scegli FileVibes e poi Sempre. Le cartelle delle altre app si apriranno qui.</string>
+    <string name="default_app_on">Le cartelle delle altre app si aprono in FileVibes</string>
+    <string name="cant_open_folder">Nessuna app può aprire questa cartella</string>
     <string name="about">Informazioni</string>
     <string name="about_text">Software libero, GPL-3.0. Codice sorgente su GitHub.</string>
     <string name="trash">Cestino</string>

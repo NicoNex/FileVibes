@@ -1,5 +1,6 @@
 package com.niconex.filevibes
 
+import com.niconex.filevibes.data.diskFolder
 import com.niconex.filevibes.fs.Entry
 import com.niconex.filevibes.fs.Loc
 import com.niconex.filevibes.fs.under
@@ -19,6 +20,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NamesTest {
+    @Test fun foldersAskedForByOtherApps() {
+        assertEquals(Loc("primary", "/"), diskFolder("primary"))
+        assertEquals(Loc("primary", "/"), diskFolder("primary:"))
+        assertEquals(Loc("12AB-34CD", "/Music/Live"), diskFolder("12AB-34CD:Music/Live"))
+        assertNull(diskFolder("primary:../../data"))
+    }
+
     @Test fun numbersSortByValue() = assertEquals(
         listOf("a1", "A2", "a10", "a99999999999999999999", "b"),
         listOf("b", "a10", "a99999999999999999999", "A2", "a1").sortedWith(NaturalOrder),

@@ -16,12 +16,18 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.niconex.filevibes.BuildConfig
 import com.niconex.filevibes.R
+import com.niconex.filevibes.data.FilesApp
 import com.niconex.filevibes.data.Theme
 import com.niconex.filevibes.ops.Trash
 
@@ -57,11 +63,21 @@ fun SettingsScreen() {
         )
         Rows(looks.size) { i, shapes -> looks[i](shapes) }
         Section(R.string.files)
-        Rows(3) { i, shapes ->
+        val filesApp = remember { FilesApp(context) }
+        var ours by remember { mutableStateOf(false) }
+        LifecycleResumeEffect(Unit) {
+            ours = filesApp.isOurs()
+            onPauseOrDispose {}
+        }
+        Rows(4) { i, shapes ->
             when (i) {
                 0 -> Toggle(shapes, R.string.show_hidden, R.string.show_hidden_text, prefs.showHidden) { prefs.showHidden = it }
                 1 -> Toggle(shapes, R.string.use_trash, stringResource(R.string.use_trash_text, Trash.KEEP_DAYS), prefs.useTrash) { prefs.useTrash = it }
-                else -> Toggle(shapes, R.string.two_panes, R.string.two_panes_text, prefs.twoPanes) { prefs.twoPanes = it }
+                2 -> Toggle(shapes, R.string.two_panes, R.string.two_panes_text, prefs.twoPanes) { prefs.twoPanes = it }
+                else -> SegmentedListItem(
+                    filesApp::choose, shapes, colors = rowColors(),
+                    supportingContent = { Text(stringResource(if (ours) R.string.default_app_on else R.string.default_app_off)) },
+                ) { Text(stringResource(R.string.default_app)) }
             }
         }
         Section(R.string.about)

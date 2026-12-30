@@ -1,5 +1,7 @@
 package com.niconex.filevibes
 
+import android.app.DownloadManager
+import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
@@ -9,6 +11,8 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.core.view.WindowCompat
+import com.niconex.filevibes.data.FilesApp
+import com.niconex.filevibes.data.asked
 import com.niconex.filevibes.ui.AppModel
 import com.niconex.filevibes.ui.Dialog
 import com.niconex.filevibes.ui.FileVibesTheme
@@ -36,6 +40,18 @@ class MainActivity : ComponentActivity() {
                 FileVibesTheme(model.prefs.theme, model.prefs.wallpaperColors) { Shell() }
             }
         }
+        if (savedInstanceState == null) answer(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        answer(intent)
+    }
+
+    private fun answer(intent: Intent) {
+        if (intent.action != Intent.ACTION_VIEW && intent.action != DownloadManager.ACTION_VIEW_DOWNLOADS) return
+        val folder = model.mounts.asked(intent)
+        if (folder != null) model.browse(folder) else if (!FilesApp(this).handOn(intent)) model.say(getString(R.string.cant_open_folder))
     }
 
     override fun onResume() {

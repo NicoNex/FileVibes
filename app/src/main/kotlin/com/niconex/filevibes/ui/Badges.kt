@@ -2,10 +2,12 @@ package com.niconex.filevibes.ui
 
 import android.content.Context
 import android.content.pm.PackageManager
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -34,13 +36,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Density
@@ -76,7 +84,6 @@ import okio.source
 /** Each kind of file has a silhouette of its own, told apart before the icon is read. */
 val Kind.polygon: RoundedPolygon
     get() = when (this) {
-        Kind.Folder -> MaterialShapes.Square
         Kind.Image -> MaterialShapes.Cookie9Sided
         Kind.Video -> MaterialShapes.Slanted
         Kind.Audio -> MaterialShapes.Cookie12Sided
@@ -85,7 +92,8 @@ val Kind.polygon: RoundedPolygon
         Kind.Archive -> MaterialShapes.Cookie4Sided
         Kind.App -> MaterialShapes.Clover4Leaf
         Kind.Code -> MaterialShapes.Gem
-        Kind.Other -> MaterialShapes.Circle
+        // Folders are drawn as folders, see FolderMark.
+        Kind.Folder, Kind.Other -> MaterialShapes.Circle
     }
 
 val Kind.icon: ImageVector
@@ -125,6 +133,7 @@ class MorphShape(private val morph: Morph, private val progress: Float) : Shape 
 @Composable
 fun FileBadge(entry: Entry, selected: Boolean, size: Dp) {
     val kind = entry.kind
+    if (kind == Kind.Folder) return FolderMark(size, if (selected) Icons.Rounded.Check else if (entry.isLink) Icons.Rounded.Link else null, selected)
     val picture = pictureOf(entry)
     val progress by animateFloatAsState(if (selected) 1f else 0f, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "badge")
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
@@ -152,9 +161,38 @@ fun BarButton(icon: ImageVector, label: Int, onClick: () -> Unit) =
 
 @Composable
 fun KindMark(kind: Kind, size: Dp) {
+    if (kind == Kind.Folder) return FolderMark(size)
     val (container, content) = kind.colors
     Box(Modifier.size(size).clip(kind.polygon.toShape()).background(container), contentAlignment = Alignment.Center) {
         Icon(kind.icon, null, Modifier.size(size * 0.5f), tint = content)
+    }
+}
+
+// The folder of the app's icon, 50 wide and 43 high.
+private val FOLDER_BACK = PathParser().parsePathString("M0,7 a7,7 0 0 1 7,-7 h11.5 a7,7 0 0 1 5,2.1 l3.6,3.7 h16 a7,7 0 0 1 7,7 v22 a7,7 0 0 1 -7,7 h-36 a7,7 0 0 1 -7,-7 z").toPath()
+private val FOLDER_FRONT = PathParser().parsePathString("M0,19 a6,6 0 0 1 6,-6 h38 a6,6 0 0 1 6,6 v16 a8,8 0 0 1 -8,8 h-34 a8,8 0 0 1 -8,-8 z").toPath()
+
+/** A folder, with [icon] on its front. */
+@Composable
+fun FolderMark(size: Dp, icon: ImageVector? = null, selected: Boolean = false) {
+    val scheme = MaterialTheme.colorScheme
+    val spec = MaterialTheme.motionScheme.defaultEffectsSpec<Color>()
+    val front by animateColorAsState(if (selected) scheme.primary else scheme.secondaryContainer, spec, label = "front")
+    val back by animateColorAsState(if (selected) lerp(scheme.primary, scheme.onPrimary, 0.4f) else lerp(scheme.secondaryContainer, scheme.secondary, 0.35f), spec, label = "back")
+    Box(
+        Modifier.size(size).drawBehind {
+            val scale = this.size.width / 50
+            translate(top = (this.size.height - 43 * scale) / 2) {
+                scale(scale, Offset.Zero) {
+                    drawPath(FOLDER_BACK, back)
+                    drawPath(FOLDER_FRONT, front)
+                }
+            }
+        },
+        contentAlignment = Alignment.Center,
+    ) {
+        // The middle of the front lies a little below that of the whole.
+        if (icon != null) Icon(icon, null, Modifier.offset(y = size * 0.13f).size(size * 0.44f), tint = if (selected) scheme.onPrimary else scheme.onSecondaryContainer)
     }
 }
 

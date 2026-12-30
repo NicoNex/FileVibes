@@ -186,6 +186,10 @@
     <string name="language_text">English and Italian</string>
     <string name="use_trash">Move deleted files to the trash</string>
     <string name="use_trash_text">They can be restored for %1$d days. Files on servers are always deleted at once.</string>
+    <string name="default_app">Default files app</string>
+    <string name="default_app_off">Tap, choose FileVibes, then Always. Folders from other apps will open here.</string>
+    <string name="default_app_on">Folders from other apps open in FileVibes</string>
+    <string name="cant_open_folder">No app can open this folder</string>
     <string name="about">About</string>
     <string name="about_text">Free software, GPL-3.0. Source code on GitHub.</string>
     <string name="trash">Trash</string>

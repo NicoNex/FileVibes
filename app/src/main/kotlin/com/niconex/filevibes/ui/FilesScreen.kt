@@ -90,6 +90,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -344,11 +345,12 @@ fun FileRow(e: Entry, selected: Boolean, index: Int, count: Int, where: Boolean,
 private fun FileTile(e: Entry, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier) {
     Surface(
         modifier.clip(MaterialTheme.shapes.large).combinedClickable(onClick = onClick, onLongClick = onLongClick).semantics { this.selected = selected },
-        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+        // A folder is its own card.
+        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else if (e.isDir) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
     ) {
         Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1.15f), contentAlignment = Alignment.Center) {
-                FileBadge(e, selected, if (pictureOf(e) != null) maxHeight else maxHeight * 0.75f)
+                FileBadge(e, selected, if (e.isDir || pictureOf(e) != null) maxHeight else maxHeight * 0.75f)
             }
             Text(e.label, style = MaterialTheme.typography.labelMedium, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         }
