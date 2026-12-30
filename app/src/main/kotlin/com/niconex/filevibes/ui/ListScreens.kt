@@ -41,6 +41,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -171,11 +172,11 @@ private suspend fun walk(fs: Fs, from: String, hidden: Boolean, visit: (Entry) -
 fun SearchScreen(from: Loc) {
     val model = LocalModel.current
     val listing = remember { Listing(model) }
-    var query by remember { mutableStateOf("") }
-    var kind by remember { mutableStateOf<Kind?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var kind by rememberSaveable { mutableStateOf<Kind?>(null) }
     val focus = remember { FocusRequester() }
     val keyboard = LocalFocusManager.current
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    LaunchedEffect(Unit) { if (query.isEmpty() && kind == null) focus.requestFocus() }
     LaunchedEffect(query, kind, model.changes) {
         val q = query.trim()
         listing.clearSelection()

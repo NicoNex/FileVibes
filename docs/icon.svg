@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 72 72" role="img" aria-label="FileVibes">
+<rect x="18" y="18" width="72" height="72" rx="20" fill="#335AB1"/>
+<path fill="#E0A93B" d="M29,40 a7,7 0 0 1 7,-7 h11.5 a7,7 0 0 1 5,2.1 l3.6,3.7 h16 a7,7 0 0 1 7,7 v22 a7,7 0 0 1 -7,7 h-36 a7,7 0 0 1 -7,-7 z"/>
+<path fill="#FFDEA7" d="M29,52 a6,6 0 0 1 6,-6 h38 a6,6 0 0 1 6,6 v16 a8,8 0 0 1 -8,8 h-34 a8,8 0 0 1 -8,-8 z"/>
+<path fill="none" stroke="#335AB1" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round" d="M37.5,61 c2.75,-5.4 5.5,-5.4 8.25,0 s5.5,5.4 8.25,0 s5.5,-5.4 8.25,0 s5.5,5.4 8.25,0"/>
+</svg>

@@ -6,6 +6,7 @@ import dev.vibenfs.nfs.NfsClient
 import dev.vibenfs.nfs.NfsEntry
 import dev.vibenfs.nfs.NfsVersion
 import java.io.FileNotFoundException
+import java.io.IOException
 import java.io.InputStream
 import java.nio.file.FileAlreadyExistsException
 
@@ -14,13 +15,10 @@ class NfsFs(private val c: Connection) : Fs {
     override val id get() = c.id
     private val mounted = HashMap<String, NfsClient>()
 
-    /** The exports the server offers; kept, as every path has to be matched against them. None may mean it is asleep: ask again. */
-    private var offered = emptyList<String>()
+    /** The exports the server offers; kept, as every path has to be matched against them. NFSv4 alone may tell of none, but has a root. */
+    private var offered: List<String>? = null
     private val exports: List<String>
-        @Synchronized get() {
-            if (offered.isEmpty()) offered = NfsClient.exports(c.host, c.port).map { "/" + it.trim('/') }
-            return offered.ifEmpty { listOf("/") }
-        }
+        @Synchronized get() = offered ?: NfsClient.exports(c.host, c.port).map { "/" + it.trim('/') }.ifEmpty { listOf("/") }.also { offered = it }
 
     @Synchronized
     private fun client(export: String): NfsClient {
@@ -28,7 +26,13 @@ class NfsFs(private val c: Connection) : Fs {
         // AUTH_SYS has no password, only a user number: "1000" or "1000:100".
         val uid = c.user.substringBefore(':').toIntOrNull() ?: -1
         val gid = c.user.substringAfter(':', "").toIntOrNull() ?: uid
-        return NfsClient.mount(c.host, export, NfsVersion.AUTO, c.port, uid, gid).also { mounted[export] = it }
+        return try {
+            NfsClient.mount(c.host, export, NfsVersion.AUTO, c.port, uid, gid).also { mounted[export] = it }
+        } catch (e: IOException) {
+            // A server that was asleep told of no exports either: ask again next time.
+            offered = null
+            throw e
+        }
     }
 
     /** The exports as folders of the root, "/srv/media" being shown as "srv∕media": a name can't hold a real slash. */
@@ -100,7 +104,7 @@ class NfsFs(private val c: Connection) : Fs {
     override fun rename(from: String, to: String) {
         if (stat(to) != null) throw FileAlreadyExistsException(to)
         at(from) { nfs, real ->
-            at(to) { other, target -> if (other === nfs) nfs.rename(real, target) else throw java.io.IOException("Different exports") }
+            at(to) { other, target -> if (other === nfs) nfs.rename(real, target) else throw IOException("Different exports") }
         }
     }
 

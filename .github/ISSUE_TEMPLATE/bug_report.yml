@@ -1,0 +1,29 @@
+name: Bug report
+description: Something in FileVibes doesn't work
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what FileVibes did instead. Copy the error message if there was one.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: FileVibes version
+      description: At the bottom of Settings, for example 1.0.0 (12).
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and Android version
+    validations:
+      required: true
+  - type: input
+    id: server
+    attributes:
+      label: Server or drive
+      description: For network and USB problems. The server software and protocol, or the drive's file system. Leave out addresses and passwords.
