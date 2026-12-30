@@ -1,0 +1,37 @@
+[versions]
+agp = "9.5.3"
+kotlin = "2.5.0"
+nav3 = "1.2.2"
+lifecycle = "2.11.1"
+coil = "3.7.0"
+shizuku = "13.1.5"
+
+[libraries]
+activity-compose = "androidx.activity:activity-compose:1.13.1"
+core-ktx = "androidx.core:core-ktx:1.20.0"
+lifecycle-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
+lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
+nav3-runtime = { module = "androidx.navigation3:navigation3-runtime", version.ref = "nav3" }
+nav3-ui = { module = "androidx.navigation3:navigation3-ui", version.ref = "nav3" }
+compose-bom = "androidx.compose:compose-bom:2026.12.00"
+compose-material3 = { module = "androidx.compose.material3:material3" }
+compose-icons = { module = "androidx.compose.material:material-icons-extended" }
+serialization-json = "org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0"
+coroutines = "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0"
+coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
+coil-video = { module = "io.coil-kt.coil3:coil-video", version.ref = "coil" }
+okhttp = "com.squareup.okhttp3:okhttp:5.5.1"
+smbj = "com.hierynomus:smbj:0.15.0"
+dcerpc = "com.rapid7.client:dcerpc:0.12.13"
+sshj = "com.hierynomus:sshj:0.50.0"
+commons-net = "commons-net:commons-net:3.13.0"
+commons-compress = "org.apache.commons:commons-compress:1.28.0"
+xz = "org.tukaani:xz:1.13"
+shizuku-api = { module = "dev.rikka.shizuku:api", version.ref = "shizuku" }
+shizuku-provider = { module = "dev.rikka.shizuku:provider", version.ref = "shizuku" }
+junit = "junit:junit:4.13.2"
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
