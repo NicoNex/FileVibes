@@ -7,6 +7,7 @@ import org.apache.commons.net.ftp.FTPFile
 import org.apache.commons.net.ftp.FTPReply
 import org.apache.commons.net.ftp.FTPSClient
 import java.io.FileNotFoundException
+import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.nio.file.FileAlreadyExistsException
@@ -25,6 +26,9 @@ class FtpFs(private val c: Connection) : Fs {
         val ftp = if (tls == null) FTPClient() else FTPSClient(false).apply {
             trustManager = tls
             hostnameVerifier = tls.hosts()
+            // A TLS 1.3 server sends tickets on the data connection that an upload never reads; closing on them unread
+            // resets it, and the end of the file is lost.
+            enabledProtocols = arrayOf("TLSv1.2")
             isEndpointCheckingEnabled = false // hostnameVerifier checks it, and knows the accepted certificate
         }
         try {
@@ -129,7 +133,15 @@ class FtpFs(private val c: Connection) : Fs {
 
     override fun put(path: String, source: InputStream, size: Long, modified: Long) = use { ftp ->
         ftp.bufferSize = 1 shl 16
-        ftp.expect(ftp.storeFile(real(path), source), path)
+        var sent = 0L
+        val counted = object : FilterInputStream(source) {
+            override fun read() = super.read().also { if (it >= 0) sent++ }
+            override fun read(b: ByteArray, off: Int, len: Int) = super.read(b, off, len).also { if (it > 0) sent += it }
+        }
+        ftp.expect(ftp.storeFile(real(path), counted), path)
+        // FTP marks the end of a file by hanging up, which a dropped connection does as well: ask what arrived.
+        val arrived = ftp.getSize(real(path))?.trim()?.toLongOrNull()
+        if (arrived != null && arrived != sent) throw IOException("The server kept $arrived of $sent bytes")
         // Not every server can: the file is there either way.
         if (modified > 0) ftp.setModificationTime(real(path), STAMP.format(Instant.ofEpochMilli(modified)))
     }

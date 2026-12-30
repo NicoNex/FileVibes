@@ -31,6 +31,7 @@ xz = "org.tukaani:xz:1.13"
 shizuku-api = { module = "dev.rikka.shizuku:api", version.ref = "shizuku" }
 shizuku-provider = { module = "dev.rikka.shizuku:provider", version.ref = "shizuku" }
 junit = "junit:junit:4.13.2"
+test-runner = "androidx.test:runner:1.7.0"
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

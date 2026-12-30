@@ -24,6 +24,7 @@ android {
         targetSdk = 37
         versionCode = commits.get()
         versionName = providers.gradleProperty("VERSION_NAME").get()
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
     externalNativeBuild {
@@ -47,6 +48,10 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
+    }
+    sourceSets {
+        named("test") { kotlin.directories.add("src/sharedTest/kotlin") }
+        named("androidTest") { kotlin.directories.add("src/sharedTest/kotlin") }
     }
     buildFeatures {
         compose = true
@@ -96,4 +101,6 @@ dependencies {
     implementation(libs.shizuku.api)
     implementation(libs.shizuku.provider)
     testImplementation(libs.junit)
+    androidTestImplementation(libs.junit)
+    androidTestImplementation(libs.test.runner)
 }

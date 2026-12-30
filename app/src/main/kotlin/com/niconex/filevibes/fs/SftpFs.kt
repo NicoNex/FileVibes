@@ -3,7 +3,7 @@ package com.niconex.filevibes.fs
 import net.schmizz.keepalive.KeepAliveProvider
 import net.schmizz.sshj.DefaultConfig
 import net.schmizz.sshj.SSHClient
-import net.schmizz.sshj.common.SecurityUtils
+import net.schmizz.sshj.common.Buffer
 import net.schmizz.sshj.sftp.FileAttributes
 import net.schmizz.sshj.sftp.FileMode
 import net.schmizz.sshj.sftp.OpenMode
@@ -17,7 +17,9 @@ import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
 import java.nio.file.FileAlreadyExistsException
+import java.security.MessageDigest
 import java.security.PublicKey
+import java.util.Base64
 import java.util.EnumSet
 
 class SftpFs(private val c: Connection) : Fs {
@@ -36,7 +38,7 @@ class SftpFs(private val c: Connection) : Fs {
             timeout = 30_000
             addHostKeyVerifier(object : HostKeyVerifier {
                 override fun verify(hostname: String, port: Int, key: PublicKey): Boolean {
-                    seen = SecurityUtils.getFingerprint(key)
+                    seen = fingerprint(key)
                     return seen == c.trusted
                 }
                 override fun findExistingAlgorithms(hostname: String, port: Int) = emptyList<String>()
@@ -116,4 +118,10 @@ class SftpFs(private val c: Connection) : Fs {
         sftp = null
         ssh = null
     }
+}
+
+/** Written as `ssh-keygen -l` does, to be compared by eye. */
+private fun fingerprint(key: PublicKey): String {
+    val digest = MessageDigest.getInstance("SHA-256").digest(Buffer.PlainBuffer().putPublicKey(key).compactData)
+    return "SHA256:" + Base64.getEncoder().withoutPadding().encodeToString(digest)
 }

@@ -67,7 +67,11 @@ class NfsFs(private val c: Connection) : Fs {
     }
 
     override fun put(path: String, source: InputStream, size: Long, modified: Long) = at(path) { nfs, real ->
-        val fh = nfs.open(real, OsConstants.O_WRONLY or OsConstants.O_CREAT or OsConstants.O_TRUNC)
+        val fh = try {
+            nfs.open(real, OsConstants.O_WRONLY or OsConstants.O_CREAT or OsConstants.O_EXCL)
+        } catch (_: FileAlreadyExistsException) {
+            nfs.open(real, OsConstants.O_WRONLY or OsConstants.O_TRUNC)
+        }
         var failed = true
         try {
             val buf = ByteArray(1 shl 18)

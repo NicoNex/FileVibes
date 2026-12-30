@@ -76,7 +76,7 @@ fun SubScreen(title: String, subtitle: String? = null, actions: @Composable andr
         Modifier.nestedScroll(behavior.nestedScrollConnection),
         topBar = {
             LargeFlexibleTopAppBar(
-                { Text(title, maxLines = 1) }, subtitle = subtitle?.let { { Text(it) } }, scrollBehavior = behavior, actions = actions,
+                { Text(title, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }, subtitle = subtitle?.let { { Text(it) } }, scrollBehavior = behavior, actions = actions,
                 navigationIcon = { if (!top) IconButton(model::pop, shapes = IconButtonDefaults.shapes()) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
             )
         },
