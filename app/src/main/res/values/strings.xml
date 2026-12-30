@@ -80,7 +80,6 @@
     <string name="unpin">Remove from shortcuts</string>
     <string name="refresh">Refresh</string>
     <string name="analyze">Storage analysis</string>
-    <string name="analyze_name">What fills %1$s</string>
     <string name="largest">Largest files</string>
     <string name="empty_folder">This folder is empty</string>
     <string name="empty_category">No files of this kind on this device</string>
@@ -140,7 +139,7 @@
     <string name="other_apps">From another app</string>
     <string name="pick_folder">Choose a folder</string>
     <string name="app_hint">A folder that a cloud or storage app shares with Android</string>
-    <string name="vibenfs_hint">Use a folder already mounted in VibeNFS</string>
+    <string name="vibenfs_hint">In the picker, open the side menu and choose a VibeNFS folder</string>
     <string name="protocol_smb">Windows share (SMB)</string>
     <string name="protocol_nfs">NFS</string>
     <string name="protocol_sftp">SFTP</string>

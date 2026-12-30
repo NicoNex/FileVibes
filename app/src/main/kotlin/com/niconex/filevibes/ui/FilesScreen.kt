@@ -309,7 +309,8 @@ fun FileList(listing: Listing, scrolled: Pair<Int, Int>? = null, onScroll: (Pair
     DisposableEffect(state) { onDispose { onScroll(state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset) } }
     fun tap(e: Entry) = if (listing.selected.isNotEmpty()) listing.toggle(e) else if (onOpen != null) onOpen(e) else model.open(e, files)
     fun hold(e: Entry) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); listing.toggle(e) }
-    val grid = model.prefs.grid
+    // Tiles have no room for where a file is.
+    val grid = model.prefs.grid && !where
     LazyVerticalGrid(
         if (grid) GridCells.Adaptive(108.dp) else GridCells.Fixed(1), Modifier.fillMaxSize(), state,
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 104.dp),

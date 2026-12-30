@@ -123,7 +123,7 @@ fun CollectionScreen(category: Category) {
     val model = LocalModel.current
     val listing = remember { Listing(model) }
     OnChange { listing.load { model.media.of(category) } }
-    ListScreen(listing, { TitleBar(stringResource(category.label)) }, stringResource(R.string.empty_category), where = true)
+    ListScreen(listing, { TitleBar(stringResource(category.label)) }, stringResource(R.string.empty_category), where = category != Category.Images && category != Category.Videos)
 }
 
 @Composable
@@ -267,7 +267,7 @@ fun AnalyzeScreen(mount: String) {
     }
     val u = usage
     ListScreen(
-        listing, { TitleBar(stringResource(R.string.analyze_name, model.mounts[mount]?.name.orEmpty())) }, stringResource(R.string.empty_folder), where = true,
+        listing, { TitleBar(stringResource(R.string.analyze)) }, stringResource(R.string.empty_folder), where = true,
         header = { if (u != null && listing.selected.isEmpty()) UsageChart(u) },
     )
 }

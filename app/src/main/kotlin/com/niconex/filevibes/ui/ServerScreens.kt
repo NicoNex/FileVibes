@@ -105,7 +105,9 @@ fun AddServerScreen() {
                 context.contentResolver.query(doc, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
             }.getOrNull()
             model.pop()
-            model.addTree(uri, name?.trim('/')?.ifEmpty { null } ?: uri.authority.orEmpty())
+            // The top folder of an app often has no name: the app's own says more than an authority.
+            val app = context.packageManager.resolveContentProvider(uri.authority.orEmpty(), 0)?.applicationInfo?.loadLabel(context.packageManager)
+            model.addTree(uri, name?.trim('/')?.ifEmpty { null } ?: app?.toString() ?: uri.authority.orEmpty())
         }
     }
     fun pickFrom(authority: String?) {

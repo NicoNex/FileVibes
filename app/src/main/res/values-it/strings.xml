@@ -79,7 +79,6 @@
     <string name="unpin">Rimuovi dalle scorciatoie</string>
     <string name="refresh">Aggiorna</string>
     <string name="analyze">Analisi spazio</string>
-    <string name="analyze_name">Cosa occupa %1$s</string>
     <string name="largest">File più grandi</string>
     <string name="empty_folder">Questa cartella è vuota</string>
     <string name="empty_category">Nessun file di questo tipo sul dispositivo</string>
@@ -139,8 +138,8 @@
     <string name="other_apps">Da un\'altra app</string>
     <string name="pick_folder">Scegli una cartella</string>
     <string name="app_hint">Una cartella che un\'app cloud o di archiviazione condivide con Android</string>
-    <string name="vibenfs_hint">Usa una cartella già montata in VibeNFS</string>
-    <string name="protocol_smb">Condivisione Windows (SMB)</string>
+    <string name="vibenfs_hint">Nel selettore apri il menu laterale e scegli una cartella di VibeNFS</string>
+    <string name="protocol_smb">Windows (SMB)</string>
     <string name="protocol_nfs">NFS</string>
     <string name="protocol_sftp">SFTP</string>
     <string name="protocol_ftp">FTP</string>
