@@ -67,7 +67,7 @@ class Ejector(private val context: Context, private val mounts: Mounts) {
     /** The system's page for this one drive, where Eject is; its list of storage where a maker left that page out. */
     fun openSystemPage(mount: Mount) {
         val page = Intent("android.provider.action.DOCUMENT_ROOT_SETTINGS")
-            .setDataAndType(DocumentsContract.buildRootUri("com.android.externalstorage.documents", mount.id), "vnd.android.document/root")
+            .setDataAndType(DocumentsContract.buildRootUri(DISKS, mount.id), "vnd.android.document/root")
         try {
             context.startActivity(page.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (_: Exception) {

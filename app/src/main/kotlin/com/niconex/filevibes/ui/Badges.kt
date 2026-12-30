@@ -133,7 +133,8 @@ class MorphShape(private val morph: Morph, private val progress: Float) : Shape 
 @Composable
 fun FileBadge(entry: Entry, selected: Boolean, size: Dp) {
     val kind = entry.kind
-    if (kind == Kind.Folder) return FolderMark(size, if (selected) Icons.Rounded.Check else if (entry.isLink) Icons.Rounded.Link else null, selected)
+    val mark = if (selected) Icons.Rounded.Check else if (entry.isLink) Icons.Rounded.Link else null
+    if (kind == Kind.Folder) return FolderMark(size, mark, selected)
     val picture = pictureOf(entry)
     val progress by animateFloatAsState(if (selected) 1f else 0f, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "badge")
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
@@ -148,7 +149,7 @@ fun FileBadge(entry: Entry, selected: Boolean, size: Dp) {
             val (container, content) = if (selected) MaterialTheme.colorScheme.run { primary to onPrimary } else kind.colors
             // Springs overshoot; a morph past its ends would turn inside out.
             Box(Modifier.fillMaxSize().clip(MorphShape(morph, progress.coerceIn(0f, 1f))).background(container), contentAlignment = Alignment.Center) {
-                Icon(if (selected) Icons.Rounded.Check else if (entry.isLink) Icons.Rounded.Link else kind.icon, null, Modifier.size(size * 0.5f), tint = content)
+                Icon(mark ?: kind.icon, null, Modifier.size(size * 0.5f), tint = content)
             }
         }
     }

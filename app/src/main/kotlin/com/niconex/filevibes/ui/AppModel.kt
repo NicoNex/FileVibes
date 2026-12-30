@@ -103,8 +103,8 @@ open class Listing(protected val model: AppModel) {
     /** Off where files are only opened. */
     open val selectable get() = true
 
-    /** The order [shown] is in. */
-    open val sort: Sort get() = model.prefs.sort
+    /** The order [shown] is in, where people choose it. */
+    open val sort: Sort? get() = null
     val selection: List<Entry> get() = shown.filter { it.loc in selected }
     private var job: Job? = null
 
@@ -121,7 +121,7 @@ open class Listing(protected val model: AppModel) {
                 val list = withContext(Dispatchers.IO) { runCatching { block() } }
                 ensureActive()
                 list.onSuccess { entries = it; error = null; onDone() }.onFailure { error = it as? Exception ?: throw it }
-                selected = selected intersect entries.mapTo(HashSet()) { it.loc }
+                if (selected.isNotEmpty()) selected = selected intersect entries.mapTo(HashSet()) { it.loc }
             } finally {
                 if (job == coroutineContext[Job]) loading = false
             }
@@ -132,6 +132,7 @@ open class Listing(protected val model: AppModel) {
 /** One folder being browsed. With [clip], to choose where that goes: only the folders show, without those on their way. */
 class Pane(model: AppModel, private val clip: Clip? = null) : Listing(model) {
     override val selectable get() = clip == null
+    override val sort get() = model.prefs.sort
     private val taken = clip?.entries.orEmpty().mapTo(HashSet()) { it.loc }
     var loc by mutableStateOf(Loc(Mounts.PRIMARY, "/"))
         private set
@@ -193,6 +194,9 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     val stack = mutableStateListOf<Screen>(Screen.Home)
     val panes = listOf(Pane(this), Pane(this))
     var active by mutableStateOf(0)
+
+    /** Every pane on screen or under it, the one choosing a destination included. */
+    private val live get() = panes + stack.filterIsInstance<Screen.Destination>().map { it.pane }
     val pane get() = panes[active]
     var clip by mutableStateOf<Clip?>(null)
     var dialog by mutableStateOf<Dialog?>(null)
@@ -211,7 +215,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             mounts.all.collect { all ->
                 val ids = all.map { it.id }
-                panes.forEach { p -> if (p.loc.mount !in ids && Mounts.PRIMARY in ids) p.leave(p.loc.mount) }
+                live.forEach { p -> if (p.loc.mount !in ids && Mounts.PRIMARY in ids) p.leave(p.loc.mount) }
                 val d = dialog
                 if (d is Dialog.Eject && d.phase == Dialog.Phase.Flushed && d.mount.id !in ids) dialog = d.copy(phase = Dialog.Phase.Safe)
             }
@@ -235,7 +239,8 @@ class AppModel(application: Application) : AndroidViewModel(application) {
             context.startActivity(Intent.makeRestartActivityTask(ComponentName(context, MainActivity::class.java)).apply { waiting?.let { action = it.action; setDataAndType(it.data, it.type) } })
             Runtime.getRuntime().exit(0)
         } else if (allowed) {
-            panes.filter { mounts[it.loc.mount]?.root != null }.forEach { it.refresh() }
+            // One that is loading was just sent there by another app.
+            live.filter { !it.loading && mounts[it.loc.mount]?.root != null }.forEach { it.refresh() }
             refreshRecent()
         }
     }
@@ -264,6 +269,13 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     fun browse(loc: Loc) {
         pane.start(loc)
         show(Screen.Files)
+    }
+
+    /** Like [browse], but whoever is choosing where files go carries on choosing. */
+    private fun arrive(loc: Loc) {
+        val picker = stack.filterIsInstance<Screen.Destination>().lastOrNull() ?: return browse(loc)
+        while (stack.last() != picker) pop()
+        picker.pane.open(loc)
     }
 
     fun open(entry: Entry, among: List<Entry> = listOf(entry)) {
@@ -390,7 +402,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun changed(on: (String) -> Boolean) {
-        panes.filter { on(it.loc.mount) }.forEach { it.refresh() }
+        live.filter { on(it.loc.mount) }.forEach { it.refresh() }
         refreshRecent()
         changes++
     }
@@ -426,7 +438,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
             dialog = Dialog.Eject(mount, Dialog.Phase.Working)
             busy.forEach { it.cancel(); it.join() }
             // Nothing of ours may keep the disk open, thumbnails being loaded included.
-            panes.forEach { it.leave(mount.id) }
+            live.forEach { it.leave(mount.id) }
             if (clip?.entries.orEmpty().any { it.loc.mount == mount.id }) clip = null
             if (mount.kind == MountKind.Network) {
                 withContext(Dispatchers.IO) { mounts.disconnect(mount.id) }
@@ -467,12 +479,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         }
         if (refused is Exception) return refused.explain(context.resources)
         withContext(Dispatchers.IO) { mounts.save(connection) }
-        // Whoever was choosing where files go carries on choosing, on the new server.
-        val picker = stack.filterIsInstance<Screen.Destination>().lastOrNull()
-        if (picker == null) browse(Loc(connection.id, "/")) else {
-            while (stack.last() != picker) pop()
-            picker.pane.open(Loc(connection.id, "/"))
-        }
+        arrive(Loc(connection.id, "/"))
         return null
     }
 

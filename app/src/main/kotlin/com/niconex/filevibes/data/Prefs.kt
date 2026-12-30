@@ -46,11 +46,14 @@ class Prefs(context: Context) {
         }
 
     /** Of pictures, music and the other kinds, which come from all over. */
-    var collectionSort: Sort by Saved(
-        "collectionSort",
-        { s -> Sort(SortBy.entries.firstOrNull { it.name == s?.substringBefore(' ') } ?: SortBy.Date, s?.endsWith(" up") != true) },
-        { "${it.by}${if (it.descending) "" else " up"}" },
-    )
+    var collectionSort: Sort
+        get() = Sort(collectionSortBy, collectionDescending)
+        set(value) {
+            collectionSortBy = value.by
+            collectionDescending = value.descending
+        }
+    private var collectionSortBy by choice("collectionSortBy", SortBy.Date)
+    private var collectionDescending by flag("collectionDescending", true)
 
     /** Folders pinned to the home screen. No name or path holds a control character or a line break worth keeping. */
     var favorites: List<Loc> by Saved(

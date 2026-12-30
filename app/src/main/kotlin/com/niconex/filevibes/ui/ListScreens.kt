@@ -41,7 +41,6 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -68,17 +67,15 @@ import com.niconex.filevibes.data.kind
 import com.niconex.filevibes.fs.Entry
 import com.niconex.filevibes.fs.Fs
 import com.niconex.filevibes.fs.Loc
+import com.niconex.filevibes.ops.Sort
 import com.niconex.filevibes.ops.Trash
 import com.niconex.filevibes.ops.Trashed
-import com.niconex.filevibes.ops.Sort
 import com.niconex.filevibes.ops.sortedWith
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
@@ -99,7 +96,8 @@ private fun rememberSorted(order: () -> Sort): Listing {
     val model = LocalModel.current
     val listing = remember { SortedListing(model, order()) }
     LaunchedEffect(listing) {
-        snapshotFlow { listing.entries to order() }.collectLatest { (files, sort) ->
+        // Not collectLatest: a sort that outlasts the next find would never be seen.
+        snapshotFlow { listing.entries to order() }.collect { (files, sort) ->
             listing.arranged = withContext(Dispatchers.Default) { files.sortedWith(sort) } to sort
         }
     }
@@ -140,27 +138,18 @@ private fun TitleBar(title: String, icon: ImageVector = Icons.AutoMirrored.Round
 fun DestinationScreen(screen: Screen.Destination) {
     val (clip, pane) = screen
     val model = LocalModel.current
-    // A folder made on the way shows up.
-    LaunchedEffect(Unit) { snapshotFlow { model.changes }.drop(1).collect { pane.refresh() } }
     BackHandler(pane.canGoBack, pane::back)
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).statusBarsPadding().navigationBarsPadding()) {
         TitleBar(stringResource(if (clip.move) R.string.move_to else R.string.copy_to), Icons.Rounded.Close) {
             BarButton(Icons.Rounded.CreateNewFolder, R.string.new_folder) { model.dialog = Dialog.NewItem(pane.loc, folder = true) }
         }
         Crumbs(pane)
-        Box(Modifier.weight(1f)) {
-            val error = pane.error
-            when {
-                error != null -> Problem(pane, error)
-                pane.shown.isNotEmpty() -> key(pane.loc) { FileList(pane, onOpen = { pane.open(it.loc) }) }
-                pane.loading -> Waiting()
-                else -> Empty(stringResource(R.string.no_folders))
-            }
-        }
+        PaneBody(pane, stringResource(R.string.no_folders), Modifier.weight(1f)) { pane.open(it.loc) }
+        val there = remember(pane.loc) { clip.move && clip.entries.all { it.loc.parent == pane.loc } }
         Button(
             // The button stays under the finger while the screen leaves.
             { if (model.stack.last() == screen) { model.pop(); model.paste(pane.loc, clip) } }, Modifier.fillMaxWidth().padding(16.dp).height(56.dp),
-            enabled = pane.error == null && !(clip.move && clip.entries.all { it.loc.parent == pane.loc }),
+            enabled = pane.error == null && !there,
         ) { Text(stringResource(if (clip.move) R.string.move_here else R.string.copy_here)) }
     }
 }

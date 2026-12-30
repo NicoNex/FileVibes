@@ -176,22 +176,26 @@ fun PaneView(pane: Pane, modifier: Modifier, framed: Boolean, active: Boolean = 
             Column {
                 if (pane.selected.isEmpty()) PaneBar(pane) else SelectionBar(pane)
                 Crumbs(pane)
-                PullToRefreshBox(pane.loading && pane.entries.isNotEmpty(), pane::refresh, Modifier.weight(1f)) {
-                    val error = pane.error
-                    when {
-                        error != null -> Problem(pane, error)
-                        pane.loading && pane.entries.isEmpty() -> Waiting()
-                        pane.shown.isEmpty() -> Empty(stringResource(if (pane.filter.isNullOrBlank()) R.string.empty_folder else R.string.nothing_found))
-                        else -> key(pane.loc) {
-                            // By the time the list goes, the pane is somewhere else.
-                            val here = pane.loc
-                            FileList(pane, pane.scroll[here], onScroll = { pane.scroll[here] = it })
-                        }
-                    }
-                }
+                PaneBody(pane, stringResource(if (pane.filter.isNullOrBlank()) R.string.empty_folder else R.string.nothing_found), Modifier.weight(1f))
             }
             PaneActions(pane, Modifier.align(Alignment.BottomCenter))
             if (pane.selected.isEmpty() && model.clip == null && pane.error == null) NewButton(pane, Modifier.align(Alignment.BottomEnd))
+        }
+    }
+}
+
+/** The folder's files, or what there is to say instead. */
+@Composable
+fun PaneBody(pane: Pane, empty: String, modifier: Modifier, onOpen: ((Entry) -> Unit)? = null) = PullToRefreshBox(pane.loading && pane.entries.isNotEmpty(), pane::refresh, modifier) {
+    val error = pane.error
+    when {
+        error != null -> Problem(pane, error)
+        pane.loading && pane.entries.isEmpty() -> Waiting()
+        pane.shown.isEmpty() -> Empty(empty)
+        else -> key(pane.loc) {
+            // By the time the list goes, the pane is somewhere else.
+            val here = pane.loc
+            FileList(pane, pane.scroll[here], onScroll = { pane.scroll[here] = it }, onOpen = onOpen)
         }
     }
 }
@@ -333,7 +337,7 @@ fun FileList(listing: Listing, scrolled: Pair<Int, Int>? = null, onScroll: (Pair
         itemsIndexed(files, key = { _, e -> e.loc.toString() }, contentType = { _, _ -> grid }) { i, e ->
             val selected = e.loc in listing.selected
             if (grid) FileTile(e, selected, { tap(e) }, { hold(e) }, Modifier.animateItem())
-            else FileRow(e, selected, i, files.size, where, listing.sort.by == SortBy.Added, { tap(e) }, { hold(e) }, Modifier.animateItem())
+            else FileRow(e, selected, i, files.size, where, listing.sort?.by == SortBy.Added, { tap(e) }, { hold(e) }, Modifier.animateItem())
         }
     }
 }
@@ -471,7 +475,7 @@ fun Empty(text: String, action: @Composable () -> Unit = {}) = Column(
 }
 
 @Composable
-fun Problem(pane: Pane, error: Exception) {
+private fun Problem(pane: Pane, error: Exception) {
     val model = LocalModel.current
     Empty(error.explain(LocalResources.current)) {
         if (error is LoginFailed || error is UntrustedServer) Button({ model.resolve(pane.loc.mount, error) }) { Text(stringResource(if (error is LoginFailed) R.string.sign_in else R.string.check_key)) }

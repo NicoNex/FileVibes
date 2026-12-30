@@ -1,8 +1,8 @@
 package com.niconex.filevibes.fs
 
 import com.hierynomus.msdtyp.AccessMask
-import com.hierynomus.mserref.NtStatus
 import com.hierynomus.msdtyp.FileTime
+import com.hierynomus.mserref.NtStatus
 import com.hierynomus.msfscc.FileAttributes
 import com.hierynomus.msfscc.fileinformation.FileBasicInformation
 import com.hierynomus.mssmb2.SMB2CreateDisposition
@@ -108,15 +108,18 @@ class SmbFs(private val c: Connection) : Fs {
         }
         return at(path) { share, rel ->
             share.list(rel).filter { it.fileName != "." && it.fileName != ".." }.map {
-                val dir = it.fileAttributes and FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value != 0L
-                val link = it.fileAttributes and FileAttributes.FILE_ATTRIBUTE_REPARSE_POINT.value != 0L
-                Entry(here.child(it.fileName), dir, if (dir) 0 else it.endOfFile, it.lastWriteTime.toEpochMillis(), link, added = added(it.creationTime, it.lastWriteTime))
+                entry(here.child(it.fileName), it.fileAttributes, it.endOfFile, it.lastWriteTime, it.creationTime)
             }
         }
     }
 
-    /** Some servers leave the date of creation at zero, which is the year 1601. */
-    private fun added(created: FileTime, written: FileTime) = created.toEpochMillis().takeIf { it > 0 } ?: written.toEpochMillis()
+    private fun entry(loc: Loc, attributes: Long, size: Long, written: FileTime, created: FileTime): Entry {
+        val dir = attributes and FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value != 0L
+        val link = attributes and FileAttributes.FILE_ATTRIBUTE_REPARSE_POINT.value != 0L
+        val modified = written.toEpochMillis()
+        // Some servers leave the date of creation at zero, which is the year 1601.
+        return Entry(loc, dir, if (dir) 0 else size, modified, link, added = created.toEpochMillis().takeIf { it > 0 } ?: modified)
+    }
 
     override fun stat(path: String): Entry? {
         if (full(path).isEmpty()) return io { session(); Entry(Loc(id, path), true) }
@@ -124,9 +127,8 @@ class SmbFs(private val c: Connection) : Fs {
             at(path) { share, rel ->
                 if (rel.isEmpty()) return@at Entry(Loc(id, path), true)
                 val info = share.getFileInformation(rel)
-                val dir = info.standardInformation.isDirectory
-                val link = info.basicInformation.fileAttributes and FileAttributes.FILE_ATTRIBUTE_REPARSE_POINT.value != 0L
-                Entry(Loc(id, path), dir, if (dir) 0 else info.standardInformation.endOfFile, info.basicInformation.lastWriteTime.toEpochMillis(), link, added = added(info.basicInformation.creationTime, info.basicInformation.lastWriteTime))
+                val basic = info.basicInformation
+                entry(Loc(id, path), basic.fileAttributes, info.standardInformation.endOfFile, basic.lastWriteTime, basic.creationTime)
             }
         }
     }

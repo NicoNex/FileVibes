@@ -10,7 +10,7 @@ import android.provider.DocumentsContract
 import android.provider.Settings
 import com.niconex.filevibes.fs.Loc
 
-private const val DISKS = "com.android.externalstorage.documents"
+internal const val DISKS = "com.android.externalstorage.documents"
 private const val DOWNLOADS = "com.android.providers.downloads.documents"
 
 /** The folder another app asks to see, or null when it is not on a disk of this device. */
