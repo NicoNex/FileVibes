@@ -14,10 +14,13 @@ class NfsFs(private val c: Connection) : Fs {
     override val id get() = c.id
     private val mounted = HashMap<String, NfsClient>()
 
-    /** The exports the server offers; asked once, as every path has to be matched against them. */
-    private val exports: List<String> by lazy {
-        NfsClient.exports(c.host, c.port).map { "/" + it.trim('/') }.ifEmpty { listOf("/") }
-    }
+    /** The exports the server offers; kept, as every path has to be matched against them. None may mean it is asleep: ask again. */
+    private var offered = emptyList<String>()
+    private val exports: List<String>
+        @Synchronized get() {
+            if (offered.isEmpty()) offered = NfsClient.exports(c.host, c.port).map { "/" + it.trim('/') }
+            return offered.ifEmpty { listOf("/") }
+        }
 
     @Synchronized
     private fun client(export: String): NfsClient {
@@ -101,6 +104,10 @@ class NfsFs(private val c: Connection) : Fs {
         at(from) { nfs, real ->
             at(to) { other, target -> if (other === nfs) nfs.rename(real, target) else throw java.io.IOException("Different exports") }
         }
+    }
+
+    override fun likeness(path: String, model: String) = at(path) { nfs, real ->
+        at(model) { _, other -> nfs.chmod(real, nfs.stat(other).mode and 0xFFF) }
     }
 
     override fun space(): Space? = if (atExports("/")) null else at("/") { nfs, _ -> nfs.space().let { Space(it.first, it.second) } }

@@ -70,6 +70,7 @@ class NfsClient private constructor(private var handle: Long) : Closeable {
     fun mkdir(path: String) = pathCall { nMkdir(it, path) }
     fun delete(path: String, isDirectory: Boolean) = pathCall { nDelete(it, path, isDirectory) }
     fun rename(from: String, to: String) = pathCall { nRename(it, from, to) }
+    fun chmod(path: String, mode: Int) = pathCall { nChmod(it, path, mode) }
 
     override fun close() = lock.write {
         if (handle != 0L) {
@@ -163,6 +164,7 @@ class NfsClient private constructor(private var handle: Long) : Closeable {
         @JvmStatic private external fun nClose(ctx: Long, fh: Long)
         @JvmStatic private external fun nMkdir(ctx: Long, path: String)
         @JvmStatic private external fun nDelete(ctx: Long, path: String, isDir: Boolean)
+        @JvmStatic private external fun nChmod(ctx: Long, path: String, mode: Int)
         @JvmStatic private external fun nRename(ctx: Long, from: String, to: String)
     }
 }

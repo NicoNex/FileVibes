@@ -1,5 +1,8 @@
 package com.niconex.filevibes.ui
 
+import android.os.TransactionTooLargeException
+import com.niconex.filevibes.ops.Meter
+import com.niconex.filevibes.ops.FileOps
 import android.app.Application
 import android.content.ActivityNotFoundException
 import android.content.ClipData
@@ -255,7 +258,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
             entry.isDir -> if (stack.last() == Screen.Files) pane.open(entry.loc) else browse(entry.loc)
             kind == Kind.Image -> among.filter { it.kind == Kind.Image }.let { push(Screen.Pictures(it, it.indexOf(entry))) }
             isArchive(entry.name) -> dialog = Dialog.Extract(entry)
-            isText(entry.name) && entry.size <= TEXT_LIMIT -> push(Screen.Text(entry))
+            isText(entry.name) && entry.size in 0..TEXT_LIMIT -> push(Screen.Text(entry))
             else -> openWith(entry)
         }
     }
@@ -283,7 +286,13 @@ class AppModel(application: Application) : AndroidViewModel(application) {
             clipData = ClipData.newRawUri(null, uris[0]).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        try {
+            context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: RuntimeException) {
+            // What one app hands another is limited to about a megabyte, addresses of files included.
+            if (e.cause !is TransactionTooLargeException) throw e
+            say(text(R.string.share_too_many))
+        }
     }
 
     // Changing files
@@ -316,6 +325,10 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         if (canTrash) transfers.trash(entries) else dialog = Dialog.Delete(entries, canTrash)
     }
 
+    /** Counts the quick changes, for lists that show files from all over. */
+    var changes by mutableStateOf(0)
+        private set
+
     /** Runs a quick change off the main thread, then shows [dir] again. */
     private fun change(dir: Loc, block: () -> Unit) {
         viewModelScope.launch {
@@ -324,6 +337,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
             } catch (e: Exception) {
                 say(e.explain(context.resources))
             }
+            changes++
             refresh(dir.mount)
         }
     }
@@ -336,7 +350,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun rename(entries: List<Entry>, names: List<String>) = change(entries[0].loc) {
-        entries.zip(names).forEach { (e, name) -> if (e.name != name) mounts.fs(e.loc.mount).rename(e.loc.path, e.loc.parent!!.child(name).path) }
+        FileOps(Meter(), mounts::fs).rename(entries, names)
     }
 
     fun toggleFavorite(loc: Loc) {
@@ -388,6 +402,9 @@ class AppModel(application: Application) : AndroidViewModel(application) {
             if (dialog is Dialog.Eject) dialog = Dialog.Eject(mount, if (done == Ejected.Safe || mounts[mount.id] == null) Dialog.Phase.Safe else Dialog.Phase.Flushed)
         }
     }
+
+    // Hanging up is network work too.
+    fun forget(mount: Mount) { viewModelScope.launch(Dispatchers.IO) { mounts.forget(mount.id) } }
 
     fun openSystemPage(mount: Mount) = ejector.openSystemPage(mount)
 

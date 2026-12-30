@@ -111,6 +111,10 @@ class SftpFs(private val c: Connection) : Fs {
         client.rename(real, under(c.path, to))
     }
 
+    override fun likeness(path: String, model: String) = at(path) { client, real ->
+        client.chmod(real, client.stat(under(c.path, model)).mode.permissionsMask)
+    }
+
     @Synchronized
     override fun close() {
         runCatching { sftp?.close() }

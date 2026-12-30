@@ -10,6 +10,7 @@ import com.niconex.filevibes.ops.IntoItself
 import com.niconex.filevibes.ops.Meter
 import com.niconex.filevibes.ops.OnConflict
 import com.niconex.filevibes.ops.Trash
+import com.niconex.filevibes.ops.outermost
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -126,5 +127,54 @@ class FileOpsTest {
         assertEquals(listOf("d.zip", "d/d/e/y", "d/d/x"), all(b))
         // The second time finds the folder taken.
         assertEquals("/d (2)", archives.extract(at(b, "/d.zip"), Loc("b", "/")).path)
+    }
+
+    @Test fun twoOfOneNameFromDifferentFoldersAreBothKept() {
+        for (move in listOf(false, true)) for (how in OnConflict.entries) {
+            a.root.deleteRecursively(); a.root.mkdir(); b.root.deleteRecursively(); b.root.mkdir()
+            write(a, "x/f", "1"); write(a, "y/F", "2"); write(a, "x/d/f", "3"); write(a, "y/d/f", "4"); write(b, "old", "5")
+            ops.copy(listOf(at(a, "/x/f"), at(a, "/y/F"), at(a, "/x/d"), at(a, "/y/d")), Loc("b", "/"), how, move)
+            assertEquals("$move $how", listOf("1", "2", "3", "4", "5"), all(b).map { read(b, it) }.sorted())
+        }
+    }
+
+    @Test fun renamesManyThroughEachOther() {
+        for (i in 1..3) write(a, "T $i", "$i")
+        ops.rename(listOf(3, 1, 2).map { at(a, "/T $it") }, listOf("T 1", "T 2", "T 3"))
+        assertEquals(listOf("3", "1", "2"), (1..3).map { read(a, "T $it") })
+        write(a, "taken", "t")
+        assertThrows(java.nio.file.FileAlreadyExistsException::class.java) { ops.rename(listOf(at(a, "/T 1"), at(a, "/T 2")), listOf("new", "taken")) }
+        assertEquals(listOf("T 1", "T 2", "T 3", "taken"), all(a))
+    }
+
+    @Test fun aFailedSwapLosesNeitherFile() {
+        write(b, "f", "old")
+        val stuck = object : Fs by b {
+            override fun rename(from: String, to: String) = if (from.endsWith(".part")) throw IOException("gone") else b.rename(from, to)
+        }
+        assertThrows(IOException::class.java) { FileOps(meter) { stuck }.write(Loc("b", "/f"), 3, 0, replacing = true) { "new".byteInputStream() } }
+        assertEquals("old", read(b, "f"))
+        assertEquals(listOf("f"), all(b))
+    }
+
+    @Test fun whatIsInsideAChosenFolderGoesWithIt() {
+        write(a, "d/e/f", "1"); write(a, "dd", "2")
+        assertEquals(listOf("/d", "/dd"), listOf(at(a, "/d"), at(a, "/d/e"), at(a, "/d/e/f"), at(a, "/dd")).outermost().map { it.loc.path })
+    }
+
+    @Test fun tarLinksAndHoles() {
+        val src = tmp.newFolder("src")
+        File(src, "a").writeText("hello")
+        Files.createLink(File(src, "b").toPath(), File(src, "a").toPath())
+        Files.createSymbolicLink(File(src, "c").toPath(), File("a").toPath())
+        java.io.RandomAccessFile(File(src, "sparse"), "rw").use { it.setLength(3_000_000); it.seek(1_000_000); it.write(7) }
+        val made = ProcessBuilder("tar", "-S", "-czf", File(a.root, "t.tar.gz").path, "-C", src.path, "a", "b", "c", "sparse").inheritIO().start().waitFor()
+        assertEquals(0, made)
+        val m = Meter()
+        Archives(m, tmp.newFolder("cache2"), fsOf).extract(at(a, "/t.tar.gz"), Loc("b", "/"))
+        assertEquals(listOf("t/a", "t/b", "t/sparse"), all(b))
+        assertEquals("hello", read(b, "t/b"))
+        assertEquals(3_000_000, File(b.root, "t/sparse").length())
+        assertEquals(1, m.skipped)
     }
 }

@@ -102,7 +102,7 @@ fun Dialogs() {
         is Dialog.Delete -> Confirm(
             pluralStringResource(R.plurals.delete_title, d.entries.size, d.entries.size, d.entries[0].label), stringResource(R.string.delete_text), R.string.delete, close,
         ) { model.transfers.delete(d.entries) }
-        is Dialog.Forget -> Confirm(stringResource(R.string.forget_title, d.mount.name), stringResource(R.string.forget_text), R.string.remove, close) { model.mounts.forget(d.mount.id) }
+        is Dialog.Forget -> Confirm(stringResource(R.string.forget_title, d.mount.name), stringResource(R.string.forget_text), R.string.remove, close) { model.forget(d.mount) }
         is Dialog.Conflict -> Conflict(d, close)
         is Dialog.Info -> Info(d.entries, close)
         is Dialog.Trust -> AlertDialog(

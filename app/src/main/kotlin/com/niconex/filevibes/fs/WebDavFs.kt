@@ -66,11 +66,11 @@ class WebDavFs(private val c: Connection) : Fs {
         // The folder answers for itself too. A server behind a proxy may give other paths than ours, so go by its own.
         val all = find(path, 1)
         val self = all.minByOrNull { it.path.length }
-        return all.filter { it !== self }.map { Entry(here.child(it.path.substringAfterLast('/')), it.isDir, it.size, it.modified) }
+        return all.filter { it !== self }.map { Entry(here.child(it.path.substringAfterLast('/')), it.isDir, if (it.isDir) 0 else it.size, it.modified) }
     }
 
     override fun stat(path: String): Entry? = try {
-        find(path, 0).firstOrNull()?.let { Entry(Loc(id, path), it.isDir, it.size, it.modified) }
+        find(path, 0).firstOrNull()?.let { Entry(Loc(id, path), it.isDir, if (it.isDir) 0 else it.size, it.modified) }
     } catch (_: FileNotFoundException) {
         null
     }
@@ -129,7 +129,7 @@ internal fun parseDav(xml: InputStream): List<DavEntry> = io {
         DavEntry(
             path = decode(raw).trimEnd('/'),
             isDir = r.getElementsByTagNameNS("DAV:", "collection").length > 0,
-            size = text("getcontentlength").toLongOrNull() ?: 0,
+            size = text("getcontentlength").toLongOrNull() ?: -1,
             modified = runCatching { date.parse(text("getlastmodified"))!!.time }.getOrDefault(0),
             free = text("quota-available-bytes").toLongOrNull() ?: -1,
             used = text("quota-used-bytes").toLongOrNull() ?: -1,

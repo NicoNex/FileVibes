@@ -194,6 +194,7 @@
     <string name="restore">Ripristina</string>
     <string name="no_app">Nessuna app può aprire %1$s</string>
     <string name="share_folders">Le cartelle non si possono condividere. Prima comprimile.</string>
+    <string name="share_too_many">Sono troppi file da condividere insieme. Comprimili, o condividine meno.</string>
     <string name="cant_show">Impossibile mostrare questa immagine</string>
     <string name="save">Salva</string>
     <string name="saved">Salvato</string>

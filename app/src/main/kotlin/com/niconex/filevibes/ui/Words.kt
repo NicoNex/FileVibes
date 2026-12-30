@@ -74,7 +74,8 @@ private fun Transfer.phrase(res: Resources, running: Boolean): String {
 fun Transfer.label(res: Resources) = phrase(res, running = true)
 fun Transfer.doneLabel(res: Resources) = phrase(res, running = false)
 
-fun size(context: Context, bytes: Long): String = Formatter.formatShortFileSize(context, bytes)
+/** Empty when unknown. */
+fun size(context: Context, bytes: Long): String = if (bytes < 0) "" else Formatter.formatShortFileSize(context, bytes)
 @Composable fun size(bytes: Long) = size(LocalContext.current, bytes)
 
 /** "14:05" today, "3 Mar" this year, "3 Mar 2021" before. */

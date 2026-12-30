@@ -7,6 +7,7 @@ import java.security.cert.X509Certificate
 import javax.net.ssl.HostnameVerifier
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLException
 import javax.net.ssl.SSLSocketFactory
 import javax.net.ssl.TrustManagerFactory
 import javax.net.ssl.X509TrustManager
@@ -36,7 +37,8 @@ class Tls(private val accepted: String?) : X509TrustManager {
     override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) = system.checkClientTrusted(chain, authType)
     override fun getAcceptedIssuers(): Array<X509Certificate> = system.acceptedIssuers
 
-    val sockets: SSLSocketFactory = SSLContext.getInstance("TLS").apply { init(null, arrayOf(this@Tls), null) }.socketFactory
+    val context: SSLContext = SSLContext.getInstance("TLS").apply { init(null, arrayOf(this@Tls), null) }
+    val sockets: SSLSocketFactory = context.socketFactory
 
     fun hosts(fallback: HostnameVerifier = HttpsURLConnection.getDefaultHostnameVerifier()) = HostnameVerifier { host, session ->
         val print = fingerprint(session.peerCertificates[0] as X509Certificate)
@@ -44,7 +46,12 @@ class Tls(private val accepted: String?) : X509TrustManager {
     }
 
     /** [e], or the question to ask the user when a certificate was what stopped the connection. */
-    fun explain(e: Exception): Exception = refused?.let { UntrustedServer(it, changed = accepted != null) } ?: e
+    fun explain(e: Exception): Exception {
+        val print = refused
+        refused = null
+        val tls = generateSequence<Throwable>(e) { it.cause }.any { it is SSLException || it is CertificateException }
+        return if (print != null && tls) UntrustedServer(print, changed = accepted != null) else e
+    }
 
     private fun fingerprint(cert: X509Certificate) =
         MessageDigest.getInstance("SHA-256").digest(cert.encoded).joinToString(":") { "%02X".format(it) }

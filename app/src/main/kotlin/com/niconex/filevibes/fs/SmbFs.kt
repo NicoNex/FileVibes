@@ -8,11 +8,18 @@ import com.hierynomus.msfscc.fileinformation.FileBasicInformation
 import com.hierynomus.mssmb2.SMB2CreateDisposition
 import com.hierynomus.mssmb2.SMB2ShareAccess
 import com.hierynomus.mssmb2.SMBApiException
+import com.hierynomus.protocol.Packet
+import com.hierynomus.protocol.PacketData
+import com.hierynomus.protocol.transport.PacketHandlers
+import com.hierynomus.protocol.transport.PacketReceiver
+import com.hierynomus.protocol.transport.TransportLayer
 import com.hierynomus.smbj.SMBClient
 import com.hierynomus.smbj.SmbConfig
 import com.hierynomus.smbj.auth.AuthenticationContext
 import com.hierynomus.smbj.session.Session
 import com.hierynomus.smbj.share.DiskShare
+import com.hierynomus.smbj.transport.TransportLayerFactory
+import com.hierynomus.smbj.transport.tcp.direct.DirectTcpTransportFactory
 import com.rapid7.client.dcerpc.mssrvs.ServerService
 import com.rapid7.client.dcerpc.transport.SMBTransportFactories
 import java.io.FileNotFoundException
@@ -21,6 +28,25 @@ import java.io.InputStream
 import java.nio.file.FileAlreadyExistsException
 import java.util.EnumSet
 import java.util.concurrent.TimeUnit
+
+/**
+ * When a connection breaks, smbj first says goodbye over it and waits for an answer, taking new requests all the while,
+ * and those wait in vain until they time out. This closes the socket first, so all of it fails at once and we reconnect.
+ */
+private class HangUp<D : PacketData<*>, P : Packet<*>> : TransportLayerFactory<D, P> {
+    override fun createTransportLayer(handlers: PacketHandlers<D, P>, config: SmbConfig): TransportLayer<P> {
+        lateinit var transport: TransportLayer<P>
+        val receiver = object : PacketReceiver<D> by handlers.receiver {
+            override fun handleError(t: Throwable) {
+                runCatching { transport.disconnect() }
+                // Disconnecting interrupts the thread that reads, which is this one.
+                Thread.interrupted()
+                handlers.receiver.handleError(t)
+            }
+        }
+        return DirectTcpTransportFactory<D, P>().createTransportLayer(PacketHandlers(handlers.serializer, receiver, handlers.packetFactory), config).also { transport = it }
+    }
+}
 
 /** SMB 2 and 3. Without a share name in the connection, the root lists the server's shares. */
 class SmbFs(private val c: Connection) : Fs {
@@ -34,7 +60,8 @@ class SmbFs(private val c: Connection) : Fs {
     private fun session(): Session {
         session?.takeIf { it.connection.isConnected }?.let { return it }
         close()
-        val config = SmbConfig.builder().withTimeout(30, TimeUnit.SECONDS).withSoTimeout(60, TimeUnit.SECONDS).build()
+        val config = SmbConfig.builder().withTimeout(30, TimeUnit.SECONDS).withSoTimeout(60, TimeUnit.SECONDS)
+            .withTransportLayerFactory(HangUp()).build()
         val login = if (c.user.isEmpty()) AuthenticationContext.guest() else AuthenticationContext(c.user, c.password.toCharArray(), c.domain)
         val smb = SMBClient(config).also { client = it }
         val connection = smb.connect(c.host, c.effectivePort)

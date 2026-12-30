@@ -10,11 +10,43 @@ import java.io.FileNotFoundException
 import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
+import java.net.InetAddress
+import java.net.Socket
 import java.nio.file.FileAlreadyExistsException
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import javax.net.SocketFactory
+import javax.net.ssl.SSLSocket
+
+/**
+ * Many servers accept a data connection only if it resumes the TLS session of the control connection. Java finds the
+ * session to resume by host name and port, so the data connections give those of the control connection.
+ */
+private class SameSession(private val tls: Tls, private val host: String) : FTPSClient(false, tls.context) {
+    override fun _openDataConnection_(command: String, arg: String?): Socket? {
+        val plain = super._openDataConnection_(command, arg) ?: return null
+        return (tls.sockets.createSocket(plain, host, plain.port, true) as SSLSocket).apply {
+            enabledProtocols = this@SameSession.enabledProtocols
+            try {
+                startHandshake()
+            } catch (e: IOException) {
+                close()
+                throw e
+            }
+        }
+    }
+
+    /** Has data connections made as plain sockets, for the above; to be called after PROT, which sets a factory of its own. */
+    fun keepSession(control: Int) = setSocketFactory(object : SocketFactory() {
+        override fun createSocket() = object : Socket() { override fun getPort() = control }
+        override fun createSocket(host: String, port: Int) = throw UnsupportedOperationException()
+        override fun createSocket(host: String, port: Int, local: InetAddress, localPort: Int) = throw UnsupportedOperationException()
+        override fun createSocket(host: InetAddress, port: Int) = throw UnsupportedOperationException()
+        override fun createSocket(host: InetAddress, port: Int, local: InetAddress, localPort: Int) = throw UnsupportedOperationException()
+    })
+}
 
 /** FTP, or FTP over explicit TLS. A control connection does one thing at a time, so each call borrows its own. */
 class FtpFs(private val c: Connection) : Fs {
@@ -23,8 +55,7 @@ class FtpFs(private val c: Connection) : Fs {
 
     private fun connect(): FTPClient {
         val tls = if (c.secure) Tls(c.trusted) else null
-        val ftp = if (tls == null) FTPClient() else FTPSClient(false).apply {
-            trustManager = tls
+        val ftp = if (tls == null) FTPClient() else SameSession(tls, c.host).apply {
             hostnameVerifier = tls.hosts()
             // A TLS 1.3 server sends tickets on the data connection that an upload never reads; closing on them unread
             // resets it, and the end of the file is lost.
@@ -41,9 +72,10 @@ class FtpFs(private val c: Connection) : Fs {
             ftp.connect(c.host, c.effectivePort)
             if (!FTPReply.isPositiveCompletion(ftp.replyCode)) throw IOException(ftp.replyString.trim())
             if (!ftp.login(c.user.ifEmpty { "anonymous" }, c.password)) throw LoginFailed()
-            if (ftp is FTPSClient) {
+            if (ftp is SameSession) {
                 ftp.execPBSZ(0)
                 ftp.execPROT("P")
+                ftp.keepSession(c.effectivePort)
             }
             ftp.enterLocalPassiveMode()
             ftp.setFileType(FTP.BINARY_FILE_TYPE)
@@ -87,8 +119,7 @@ class FtpFs(private val c: Connection) : Fs {
         if (!ok) throw if (replyCode == 550) FileNotFoundException("$path: ${replyString.trim()}") else IOException(replyString.trim())
     }
 
-    private fun entry(loc: Loc, f: FTPFile) =
-        Entry(loc, f.isDirectory, if (f.isDirectory) 0 else f.size.coerceAtLeast(0), f.timestampInstant?.toEpochMilli() ?: 0, f.isSymbolicLink)
+    private fun entry(loc: Loc, f: FTPFile, dir: Boolean) = Entry(loc, dir, if (dir) 0 else f.size, f.timestampInstant?.toEpochMilli() ?: 0, f.isSymbolicLink)
 
     override fun list(path: String): List<Entry> = use { ftp ->
         val here = Loc(id, path)
@@ -96,7 +127,12 @@ class FtpFs(private val c: Connection) : Fs {
         ftp.expect(ftp.changeWorkingDirectory(real(path)), path)
         val files = if (ftp.hasFeature(FTPCmd.MLST)) ftp.mlistDir() else ftp.listFiles()
         ftp.expect(FTPReply.isPositiveCompletion(ftp.replyCode), path)
-        files.filter { it != null && it.name != "." && it.name != ".." }.map { entry(here.child(it.name), it) }
+        files.filter { it != null && it.name != "." && it.name != ".." }.map {
+            val loc = here.child(it.name)
+            // The size given for a link is its own, and only trying tells a linked folder from a file.
+            if (it.isSymbolicLink) it.size = -1
+            entry(loc, it, it.isDirectory || (it.isSymbolicLink && ftp.changeWorkingDirectory(real(loc.path))))
+        }
     }
 
     override fun stat(path: String): Entry? {
@@ -138,7 +174,7 @@ class FtpFs(private val c: Connection) : Fs {
             override fun read() = super.read().also { if (it >= 0) sent++ }
             override fun read(b: ByteArray, off: Int, len: Int) = super.read(b, off, len).also { if (it > 0) sent += it }
         }
-        ftp.expect(ftp.storeFile(real(path), counted), path)
+        if (!ftp.storeFile(real(path), counted)) throw IOException(ftp.replyString.trim())
         // FTP marks the end of a file by hanging up, which a dropped connection does as well: ask what arrived.
         val arrived = ftp.getSize(real(path))?.trim()?.toLongOrNull()
         if (arrived != null && arrived != sent) throw IOException("The server kept $arrived of $sent bytes")
@@ -150,8 +186,11 @@ class FtpFs(private val c: Connection) : Fs {
         if (!ftp.makeDirectory(real(path))) throw IOException(ftp.replyString.trim())
     }
 
-    override fun delete(path: String, isDir: Boolean) = use { ftp ->
-        ftp.expect(if (isDir) ftp.removeDirectory(real(path)) else ftp.deleteFile(real(path)), path)
+    override fun delete(path: String, isDir: Boolean) = try {
+        use { ftp -> ftp.expect(if (isDir) ftp.removeDirectory(real(path)) else ftp.deleteFile(real(path)), path) }
+    } catch (e: FileNotFoundException) {
+        // One and the same code says "not there" and "not allowed".
+        throw if (stat(path) == null) e else IOException(e.message)
     }
 
     override fun rename(from: String, to: String) {

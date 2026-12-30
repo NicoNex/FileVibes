@@ -182,7 +182,11 @@ fun PaneView(pane: Pane, modifier: Modifier, framed: Boolean, active: Boolean = 
                         error != null -> Problem(pane, error)
                         pane.loading && pane.entries.isEmpty() -> Waiting()
                         pane.shown.isEmpty() -> Empty(stringResource(if (pane.filter.isNullOrBlank()) R.string.empty_folder else R.string.nothing_found))
-                        else -> key(pane.loc) { FileList(pane, pane.scroll[pane.loc], onScroll = { pane.scroll[pane.loc] = it }) }
+                        else -> key(pane.loc) {
+                            // By the time the list goes, the pane is somewhere else.
+                            val here = pane.loc
+                            FileList(pane, pane.scroll[here], onScroll = { pane.scroll[here] = it })
+                        }
                     }
                 }
             }
@@ -259,7 +263,7 @@ fun SelectionBar(listing: Listing) {
             pluralStringResource(R.plurals.selected, selection.size, selection.size), Modifier.weight(1f).padding(start = 4.dp),
             style = MaterialTheme.typography.titleLargeEmphasized, maxLines = 1,
         )
-        val bytes = selection.sumOf { it.size }
+        val bytes = selection.sumOf { it.size.coerceAtLeast(0) }
         if (bytes > 0) Text(size(bytes), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         IconButton(listing::selectAll, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.SelectAll, stringResource(R.string.select_all)) }
     }

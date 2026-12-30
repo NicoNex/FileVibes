@@ -10,6 +10,7 @@ import com.niconex.filevibes.fs.LocalFs
 import com.niconex.filevibes.fs.Loc
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -50,28 +51,32 @@ class Transfers(private val context: Context, private val mounts: Mounts) {
     val finished = MutableSharedFlow<Transfer>(extraBufferCapacity = 16)
     private var nextId = 1
 
-    fun copy(entries: List<Entry>, to: Loc, onConflict: OnConflict, move: Boolean) =
+    fun copy(chosen: List<Entry>, to: Loc, onConflict: OnConflict, move: Boolean) = chosen.outermost().let { entries ->
         start(if (move) Task.Move else Task.Copy, entries, to) { ops, _ ->
             val placed = ops.copy(entries, to, onConflict, move)
             scan(placed)
             Transfer.State.Done(result = placed.firstOrNull())
         }
-
-    fun delete(entries: List<Entry>) = start(Task.Delete, entries, null) { ops, meter ->
-        meter.totalFiles = 0
-        ops.delete(entries)
-        Transfer.State.Done()
     }
 
-    fun trash(entries: List<Entry>) = start(Task.Trash, entries, null) { _, meter ->
-        meter.totalFiles = entries.size
-        Transfer.State.Done(
-            entries.map {
-                meter.check()
-                meter.current = it.name
-                Trash.put(mounts.fs(it.loc.mount) as LocalFs, it).also { meter.files++ }
-            },
-        )
+    fun delete(chosen: List<Entry>) = chosen.outermost().let { entries ->
+        start(Task.Delete, entries, null) { ops, _ ->
+            ops.delete(entries)
+            Transfer.State.Done()
+        }
+    }
+
+    fun trash(chosen: List<Entry>) = chosen.outermost().let { entries ->
+        start(Task.Trash, entries, null) { _, meter ->
+            meter.totalFiles = entries.size
+            Transfer.State.Done(
+                entries.map {
+                    meter.check()
+                    meter.current = it.name
+                    Trash.put(mounts.fs(it.loc.mount) as LocalFs, it).also { meter.files++ }
+                },
+            )
+        }
     }
 
     fun restore(items: List<Trashed>) = start(Task.Restore, items.map { it.entry }, null) { _, meter ->
@@ -101,8 +106,7 @@ class Transfers(private val context: Context, private val mounts: Mounts) {
     private fun start(task: Task, entries: List<Entry>, to: Loc?, work: (FileOps, Meter) -> Transfer.State): Transfer {
         val transfer = Transfer(synchronized(this) { nextId++ }, task, entries, to)
         val fsOf: (String) -> Fs = mounts::fs
-        list.update { listOf(transfer) + it }
-        transfer.job = scope.launch {
+        transfer.job = scope.launch(start = CoroutineStart.LAZY) {
             val end = try {
                 lanes.withPermit { work(FileOps(transfer.meter, fsOf), transfer.meter) }
             } catch (_: CancellationException) {
@@ -114,6 +118,8 @@ class Transfers(private val context: Context, private val mounts: Mounts) {
             transfer.state.value = end
             finished.tryEmit(transfer)
         }
+        list.update { listOf(transfer) + it }
+        transfer.job.start()
         // Refused when the app is already in the background; the work then runs for as long as Android lets it.
         runCatching { context.startForegroundService(Intent(context, TransferService::class.java)) }
         return transfer

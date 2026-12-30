@@ -258,6 +258,11 @@ Java_dev_vibenfs_nfs_NfsClient_nDelete(JNIEnv *env, jclass clazz, jlong ctx, jst
 }
 
 JNIEXPORT void JNICALL
+Java_dev_vibenfs_nfs_NfsClient_nChmod(JNIEnv *env, jclass clazz, jlong ctx, jstring jpath, jint mode) {
+    WITH_PATH(jpath, "chmod", nfs_chmod(CTX, path, mode))
+}
+
+JNIEXPORT void JNICALL
 Java_dev_vibenfs_nfs_NfsClient_nRename(JNIEnv *env, jclass clazz, jlong ctx, jstring jfrom, jstring jto) {
     const char *to = (*env)->GetStringUTFChars(env, jto, NULL);
     WITH_PATH(jfrom, "rename", nfs_rename(CTX, path, to))

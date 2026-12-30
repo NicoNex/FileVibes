@@ -34,7 +34,7 @@ class StreamProvider : ContentProvider() {
     override fun query(uri: Uri, projection: Array<String>?, selection: String?, selectionArgs: Array<String>?, sortOrder: String?): MatrixCursor {
         val loc = loc(uri)
         val columns = (projection ?: arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE))
-        val size by lazy { runCatching { context!!.app.mounts.fs(loc.mount).stat(loc.path)?.size }.getOrNull() }
+        val size by lazy { runCatching { context!!.app.mounts.fs(loc.mount).stat(loc.path)?.size }.getOrNull()?.takeIf { it >= 0 } }
         return MatrixCursor(columns, 1).apply {
             addRow(columns.map {
                 when (it) {
@@ -53,6 +53,10 @@ class StreamProvider : ContentProvider() {
         if (mode != "r") throw FileNotFoundException("Files on a server open read-only")
         val fs = mounts.fs(loc.mount)
         val size = fs.stat(loc.path)?.size ?: throw FileNotFoundException(loc.path)
+        // Seeking takes a known size; without one the file is sent from start to end.
+        if (size < 0) return openPipeHelper(uri, getType(uri), null, null) { out, _, _, _, _ ->
+            runCatching { ParcelFileDescriptor.AutoCloseOutputStream(out).use { sink -> fs.read(loc.path).use { it.copyTo(sink) } } }
+        }
         // A thread for each open file: a slow server holds up nothing else.
         val thread = HandlerThread("stream").apply { start() }
         return try {

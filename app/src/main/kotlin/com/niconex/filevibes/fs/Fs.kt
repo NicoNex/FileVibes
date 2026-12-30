@@ -16,6 +16,7 @@ data class Loc(val mount: String, val path: String) {
 data class Entry(
     val loc: Loc,
     val isDir: Boolean,
+    /** In bytes; -1 when the server doesn't say. */
     val size: Long = 0,
     val modified: Long = 0,
     /** A symbolic link: deleted and moved as itself, never walked into. */
@@ -50,6 +51,9 @@ interface Fs : Closeable {
 
     /** Fails when [to] exists; an [IOException] also means "not on the same disk", and the caller copies instead. */
     fun rename(from: String, to: String)
+
+    /** Gives [path] the permissions of [model], where the protocol has any to give. */
+    fun likeness(path: String, model: String) {}
     fun space(): Space? = null
     override fun close() {}
 }

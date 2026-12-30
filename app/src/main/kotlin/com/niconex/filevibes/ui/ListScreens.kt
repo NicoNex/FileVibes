@@ -84,11 +84,13 @@ import java.io.IOException
 
 /** Reloads after anything that changed files, the first time included. */
 @Composable
-private fun OnChange(block: suspend () -> Unit) {
+private fun changes(): Int {
     val model = LocalModel.current
-    val done = model.transfers.all.collectAsState().value.count { it.state.collectAsState().value != com.niconex.filevibes.ops.Transfer.State.Running }
-    LaunchedEffect(done) { block() }
+    return model.changes + model.transfers.all.collectAsState().value.count { it.state.collectAsState().value != com.niconex.filevibes.ops.Transfer.State.Running }
 }
+
+@Composable
+private fun OnChange(block: suspend () -> Unit) = LaunchedEffect(changes()) { block() }
 
 /** A listing under a title, with the tools for whatever is selected. */
 @Composable
@@ -189,7 +191,7 @@ fun SearchScreen(from: Loc) {
     val focus = remember { FocusRequester() }
     val keyboard = LocalFocusManager.current
     LaunchedEffect(Unit) { focus.requestFocus() }
-    LaunchedEffect(query, kind) {
+    LaunchedEffect(query, kind, changes()) {
         val q = query.trim()
         listing.clearSelection()
         listing.entries = emptyList()
@@ -203,7 +205,7 @@ fun SearchScreen(from: Loc) {
                 var shown = System.currentTimeMillis()
                 runCatching {
                     walk(model.mounts.fs(from.mount), from.path, model.prefs.showHidden) { e ->
-                        if (e.name.contains(q, ignoreCase = true) && (kind == null || e.kind == kind)) found += e
+                        if (e.name.contains(q, ignoreCase = true) && (kind == null || e.kind == kind || (kind == Kind.Document && e.kind == Kind.Pdf))) found += e
                         // What turned up so far, now and then.
                         if (System.currentTimeMillis() - shown > 300) {
                             shown = System.currentTimeMillis()
@@ -255,8 +257,9 @@ fun AnalyzeScreen(mount: String) {
             val files = ArrayList<Entry>()
             walk(fs, "/", hidden = true) { e ->
                 if (!e.isDir) {
-                    kinds.merge(e.kind, e.size, Long::plus)
-                    if (e.loc.path.lastIndexOf('/') > 0) folders.merge(e.loc.path.substring(1).substringBefore('/'), e.size, Long::plus)
+                    val bytes = e.size.coerceAtLeast(0)
+                    kinds.merge(e.kind, bytes, Long::plus)
+                    if (e.loc.path.lastIndexOf('/') > 0) folders.merge(e.loc.path.substring(1).substringBefore('/'), bytes, Long::plus)
                     files += e
                 }
             }

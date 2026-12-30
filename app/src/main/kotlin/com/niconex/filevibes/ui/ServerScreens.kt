@@ -67,6 +67,8 @@ import com.niconex.filevibes.data.discoverServers
 import com.niconex.filevibes.fs.Connection
 import com.niconex.filevibes.fs.Protocol
 import kotlinx.coroutines.launch
+import okio.buffer
+import okio.source
 
 /** A screen opened over the tabs: big title, back arrow, a column no wider than reads well. */
 @Composable
@@ -184,8 +186,9 @@ fun EditServerScreen(saved: Connection) {
     var problem by remember { mutableStateOf<String?>(null) }
     val pickKey = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         // A key is a few kilobytes; whatever is larger was picked by mistake.
-        val text = uri?.let { runCatching { context.contentResolver.openInputStream(it)!!.use { s -> String(s.readNBytes(64_000)) } }.getOrNull() }
-        if (text != null) if ("PRIVATE KEY" in text) c = c.copy(privateKey = text) else problem = model.text(R.string.not_a_key)
+        if (uri != null) runCatching { context.contentResolver.openInputStream(uri)!!.source().buffer().use { it.request(64_000); it.buffer.readUtf8() } }
+            .onSuccess { if ("PRIVATE KEY" in it) c = c.copy(privateKey = it) else problem = model.text(R.string.not_a_key) }
+            .onFailure { problem = it.explain(context.resources) }
     }
     val portOk = port.isEmpty() || port.toIntOrNull() in 1..65535
     val nfsUserOk = p != Protocol.Nfs || c.user.isBlank() || Regex("\\d+(:\\d+)?") matches c.user.trim()

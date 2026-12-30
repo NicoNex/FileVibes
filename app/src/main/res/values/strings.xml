@@ -195,6 +195,7 @@
     <string name="restore">Restore</string>
     <string name="no_app">No app can open %1$s</string>
     <string name="share_folders">Folders can\'t be shared. Compress them first.</string>
+    <string name="share_too_many">That\'s too many files to share at once. Compress them, or share fewer.</string>
     <string name="cant_show">This picture can\'t be shown</string>
     <string name="save">Save</string>
     <string name="saved">Saved</string>

@@ -1,10 +1,12 @@
 package com.niconex.filevibes.fs
 
 import android.content.ContentResolver
+import android.database.Cursor
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
+import com.niconex.filevibes.ops.freeName
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
@@ -37,14 +39,30 @@ class SafFs(override val id: String, private val resolver: ContentResolver, priv
         val here = Loc(id, path)
         val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, doc(path))
         val columns = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE, Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED)
-        (resolver.query(children, columns, null, null, null) ?: throw IOException("No answer from the app")).use {
+        complete(children, columns).use {
             buildList {
+                val names = HashSet<String>()
                 while (it.moveToNext()) {
-                    val loc = here.child(it.getString(1).replace('/', '∕'))
+                    val dir = it.getString(2) == Document.MIME_TYPE_DIR
+                    // A cloud drive tells files apart by id and may hold two of one name.
+                    val name = freeName(it.getString(1).replace('/', '∕'), dir) { n -> n in names }.also { n -> names += n }
+                    val loc = here.child(name)
                     ids[loc.path] = it.getString(0)
-                    add(Entry(loc, it.getString(2) == Document.MIME_TYPE_DIR, it.getLong(3), it.getLong(4)))
+                    add(Entry(loc, dir, if (dir) 0 else if (it.isNull(3)) -1 else it.getLong(3), it.getLong(4)))
                 }
             }
+        }
+    }
+
+    /** All the rows: an app still fetching them hands over what it has, and a move would take that for the whole folder. */
+    private fun complete(children: Uri, columns: Array<String>): Cursor {
+        val until = System.nanoTime() + 60_000_000_000
+        while (true) {
+            val cursor = resolver.query(children, columns, null, null, null) ?: throw IOException("No answer from the app")
+            if (!cursor.extras.getBoolean(DocumentsContract.EXTRA_LOADING)) return cursor
+            cursor.close()
+            if (System.nanoTime() > until) throw IOException("The app is still loading this folder")
+            Thread.sleep(500)
         }
     }
 

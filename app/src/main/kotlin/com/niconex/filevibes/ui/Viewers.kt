@@ -162,8 +162,7 @@ fun TextScreen(entry: Entry) {
         scope.launch {
             val done = withContext(Dispatchers.IO) {
                 runCatching {
-                    val bytes = now.toByteArray()
-                    FileOps(Meter(), model.mounts::fs).write(entry.loc, bytes.size.toLong(), 0, replacing = true) { bytes.inputStream() }
+                    FileOps(Meter(), model.mounts::fs).save(entry, now.toByteArray())
                 }
             }
             saving = false

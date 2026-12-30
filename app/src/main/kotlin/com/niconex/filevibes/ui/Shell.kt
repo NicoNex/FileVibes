@@ -116,7 +116,10 @@ fun Shell() {
                 backStack = model.stack,
                 modifier = Modifier.padding(padding).consumeWindowInsets(padding),
                 onBack = model::pop,
-            ) { key -> NavEntry(key) { Content(it) } }
+            ) { key ->
+                // The key goes into the saved state, where a screen's own text would bring along every picture it shows, or a password.
+                NavEntry(key, contentKey = System.identityHashCode(key)) { Content(it) }
+            }
         }
     }
     Dialogs()

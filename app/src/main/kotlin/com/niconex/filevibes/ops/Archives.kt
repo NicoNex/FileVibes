@@ -27,7 +27,11 @@ class Archives(private val meter: Meter, private val cache: File, private val fs
         // Built here and sent whole: a server gets one file, written once.
         val temp = File.createTempFile("zip", null, cache)
         try {
-            ZipOutputStream(BufferedOutputStream(temp.outputStream(), 1 shl 16)).use { out -> entries.forEach { add(out, it, "") } }
+            ZipOutputStream(BufferedOutputStream(temp.outputStream(), 1 shl 16)).use { out -> 
+                // From a search, two of them may share a name.
+                val names = HashSet<String>()
+                entries.forEach { e -> add(out, e, "", freeName(e.name, e.isDir) { it in names }.also { names += it }) }
+            }
             meter.totalBytes += temp.length()
             meter.current = target.name
             ops.write(target, temp.length(), 0, replacing = false) { temp.inputStream() }
@@ -36,16 +40,16 @@ class Archives(private val meter: Meter, private val cache: File, private val fs
         }
     }
 
-    private fun add(out: ZipOutputStream, e: Entry, prefix: String) {
+    private fun add(out: ZipOutputStream, e: Entry, prefix: String, name: String = e.name) {
         meter.check()
         meter.current = e.name
         if (e.isDir) {
             if (e.isLink) return
-            out.putNextEntry(ZipEntry("$prefix${e.name}/"))
+            out.putNextEntry(ZipEntry("$prefix$name/"))
             out.closeEntry()
-            fsOf(e.loc.mount).list(e.loc.path).forEach { add(out, it, "$prefix${e.name}/") }
+            fsOf(e.loc.mount).list(e.loc.path).forEach { add(out, it, "$prefix$name/") }
         } else {
-            out.putNextEntry(ZipEntry(prefix + e.name).apply { if (e.modified > 0) time = e.modified })
+            out.putNextEntry(ZipEntry(prefix + name).apply { if (e.modified > 0) time = e.modified })
             fsOf(e.loc.mount).read(e.loc.path).use { meter.watch(it).copyTo(out, 1 shl 16) }
             out.closeEntry()
             meter.files++
@@ -62,7 +66,14 @@ class Archives(private val meter: Meter, private val cache: File, private val fs
         fun folder(parts: List<String>) {
             for (i in 1..parts.size) {
                 val rel = parts.take(i).joinToString("/")
-                if (made.add(rel)) fs.mkdir("${dir.path.trimEnd('/')}/$rel")
+                if (!made.add(rel)) continue
+                val path = "${dir.path}/$rel"
+                try {
+                    fs.mkdir(path)
+                } catch (e: IOException) {
+                    // "Docs" and "docs" are one folder where case doesn't count.
+                    if (fs.stat(path)?.isDir != true) throw e
+                }
             }
         }
 
@@ -87,7 +98,7 @@ class Archives(private val meter: Meter, private val cache: File, private val fs
                     meter.totalFiles = all.count { !it.isDirectory }
                     meter.totalBytes = all.sumOf { it.size.coerceAtLeast(0) }
                     // A Unix link is stored as a tiny file holding its target: of no use here, and no reason to trust it.
-                    all.filter { !it.isUnixSymlink }.forEach { unpack(it.name, it.isDirectory, it.size, it.time) { zip.getInputStream(it) } }
+                    all.forEach { if (it.isUnixSymlink) meter.skipped++ else unpack(it.name, it.isDirectory, it.size, it.time) { zip.getInputStream(it) } }
                 }
             }
             ext.endsWith(".7z") -> local(archive) { file ->
@@ -109,7 +120,15 @@ class Archives(private val meter: Meter, private val cache: File, private val fs
                 TarArchiveInputStream(raw).use { tar ->
                     while (true) {
                         val e = tar.nextEntry ?: break
-                        if (e.isDirectory || e.isFile) unpack(e.name, e.isDirectory, e.size, e.lastModifiedTime.toMillis()) { Unclosed(tar) }
+                        val modified = e.lastModifiedTime.toMillis()
+                        when {
+                            // A second name of a file that came earlier, stored without its content.
+                            e.isLink -> safeParts(e.linkName)?.let { Loc(dir.mount, "${dir.path}/${it.joinToString("/")}") }?.takeIf { fs.stat(it.path)?.isDir == false }
+                                ?.let { first -> unpack(e.name, false, -1, modified) { fs.read(first.path) } } ?: meter.skipped++
+                            e.isSymbolicLink || e.isFIFO || e.isCharacterDevice || e.isBlockDevice -> meter.skipped++
+                            // The real size: a sparse file is stored without its holes, and read with them.
+                            else -> unpack(e.name, e.isDirectory, e.realSize, modified) { Unclosed(tar) }
+                        }
                     }
                 }
             }
@@ -134,7 +153,7 @@ class Archives(private val meter: Meter, private val cache: File, private val fs
         if (fs is LocalFs) return block(fs.file(archive.loc.path))
         val temp = File.createTempFile("archive", null, cache)
         try {
-            meter.totalBytes = archive.size
+            meter.totalBytes = archive.size.coerceAtLeast(0)
             fs.read(archive.loc.path).use { input -> temp.outputStream().use { meter.watch(input).copyTo(it, 1 shl 16) } }
             meter.bytes = 0
             block(temp)
