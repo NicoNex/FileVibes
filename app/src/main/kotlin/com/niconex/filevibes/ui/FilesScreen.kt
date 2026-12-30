@@ -212,7 +212,7 @@ private fun PaneBar(pane: Pane) {
         }
         Box {
             IconButton({ sorting = true }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.AutoMirrored.Rounded.Sort, stringResource(R.string.sort)) }
-            DropdownMenu(sorting, { sorting = false }) {
+            DropdownMenu(sorting, { sorting = false }, shape = MaterialTheme.shapes.large) {
                 SortBy.entries.forEach { by ->
                     DropdownMenuItem(
                         { Text(stringResource(by.label)) }, { prefs.sort = prefs.sort.copy(by = by); sorting = false },
@@ -225,7 +225,7 @@ private fun PaneBar(pane: Pane) {
         }
         Box {
             IconButton({ more = true }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.more)) }
-            DropdownMenu(more, { more = false }) {
+            DropdownMenu(more, { more = false }, shape = MaterialTheme.shapes.large) {
                 fun act(block: () -> Unit): () -> Unit = { more = false; block() }
                 DropdownMenuItem({ Text(stringResource(R.string.show_hidden)) }, act { prefs.showHidden = !prefs.showHidden }, leadingIcon = { Checkbox(prefs.showHidden, null) })
                 if (windowWidth() == Width.Expanded)
@@ -283,7 +283,7 @@ private fun Crumbs(pane: Pane) {
                     Text(mount?.name.orEmpty(), style = MaterialTheme.typography.labelLarge)
                 }
             }
-            DropdownMenu(places, { places = false }) {
+            DropdownMenu(places, { places = false }, shape = MaterialTheme.shapes.large) {
                 mounts.forEach { m -> DropdownMenuItem({ Text(m.name) }, { places = false; pane.open(Loc(m.id, "/")) }, leadingIcon = { Icon(m.icon, null) }) }
                 HorizontalDivider()
                 DropdownMenuItem({ Text(stringResource(R.string.add_server)) }, { places = false; model.push(Screen.AddServer) }, leadingIcon = { Icon(Icons.Rounded.Add, null) })
@@ -365,7 +365,7 @@ private fun PaneActions(pane: Pane, modifier: Modifier) {
             expanded = true, colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(), modifier = Modifier.padding(16.dp),
         ) {
             IconButton({ model.clip = null }) { Icon(Icons.Rounded.Close, stringResource(R.string.cancel)) }
-            Text(pluralStringResource(R.plurals.items, clip.entries.size, clip.entries.size), Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.labelLarge)
+            Text(pluralStringResource(R.plurals.items, clip.entries.size, clip.entries.size), Modifier.align(Alignment.CenterVertically).padding(horizontal = 8.dp), style = MaterialTheme.typography.labelLarge)
             Button({ model.paste(pane.loc) }, enabled = pane.error == null) {
                 Icon(if (clip.move) Icons.AutoMirrored.Rounded.DriveFileMove else Icons.Rounded.ContentPaste, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
@@ -396,7 +396,7 @@ fun SelectionTools(listing: Listing, pane: Pane? = null) {
         IconButton({ model.askDelete(chosen); listing.clearSelection() }) { Icon(Icons.Rounded.Delete, stringResource(R.string.delete)) }
         Box {
             IconButton({ more = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.more)) }
-            DropdownMenu(more, { more = false }) {
+            DropdownMenu(more, { more = false }, shape = MaterialTheme.shapes.large) {
                 val one = chosen.singleOrNull()
                 val other = model.panes.firstOrNull { it !== pane }
                 if (pane != null && model.prefs.twoPanes && windowWidth() == Width.Expanded && other != null) {

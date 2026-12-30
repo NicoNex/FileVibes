@@ -51,8 +51,8 @@
     <string name="wait">Let it finish</string>
     <string name="stop_and_eject">Stop and eject</string>
     <string name="eject_last">One more tap</string>
-    <string name="eject_last_text">Everything is written to %1$s and FileVibes has let go of it. Android keeps the last step for itself: open Storage settings and tap eject beside the drive.</string>
-    <string name="open_storage">Open Storage settings</string>
+    <string name="eject_last_text">Everything is written to %1$s and FileVibes has let go of it. Android keeps the last step for itself: tap Eject on the page that opens.</string>
+    <string name="open_storage">Go to Eject</string>
     <string name="use_shizuku">Eject from here with Shizuku</string>
     <string name="torn_drive">A drive was removed without being ejected. Eject it first next time, so no file is lost.</string>
     <string name="done">Done</string>
@@ -298,4 +298,6 @@
         <item quantity="one">%2$s extracted</item>
         <item quantity="other">%1$d archives extracted</item>
     </plurals>
+    <string name="this_device">This device</string>
+    <string name="eject_failed">%1$s is still writing. Leave it connected and try again.</string>
 </resources>

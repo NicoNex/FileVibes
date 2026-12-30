@@ -2,9 +2,12 @@ package com.niconex.filevibes.data
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.os.IBinder
+import android.provider.DocumentsContract
+import android.provider.Settings
 import com.niconex.filevibes.BuildConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -12,6 +15,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import rikka.shizuku.Shizuku
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.system.exitProcess
 
@@ -49,6 +53,7 @@ class Ejector(private val context: Context, private val mounts: Mounts) {
         }
     }
 
+    /** Throws when the writes could not be brought to an end: the drive must stay where it is. */
     suspend fun eject(mount: Mount): Ejected {
         flush()
         if (helper() == Helper.Ready && unmount(mount.id)) {
@@ -59,9 +64,21 @@ class Ejector(private val context: Context, private val mounts: Mounts) {
         return Ejected.Flushed
     }
 
+    /** The system's page for this one drive, where Eject is; its list of storage where a maker left that page out. */
+    fun openSystemPage(mount: Mount) {
+        val page = Intent("android.provider.action.DOCUMENT_ROOT_SETTINGS")
+            .setDataAndType(DocumentsContract.buildRootUri("com.android.externalstorage.documents", mount.id), "vnd.android.document/root")
+        try {
+            context.startActivity(page.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Exception) {
+            context.startActivity(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+
     /** Pushes every write still in memory out to the disks. */
     private suspend fun flush() = withContext(Dispatchers.IO) {
-        runCatching { ProcessBuilder("sync").start().waitFor(30, TimeUnit.SECONDS) }
+        val sync = ProcessBuilder("sync").start()
+        if (!sync.waitFor(60, TimeUnit.SECONDS) || sync.exitValue() != 0) throw IOException("sync")
     }
 
     private suspend fun unmount(uuid: String): Boolean {

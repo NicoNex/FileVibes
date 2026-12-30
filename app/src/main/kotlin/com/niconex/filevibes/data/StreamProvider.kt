@@ -89,7 +89,8 @@ private class RemoteReader(private val fs: Fs, private val path: String, private
             else if (stream == null || ahead != 0L) {
                 stream?.close()
                 stream = null
-                stream = fs.read(path, offset)
+                // Requests come in small pieces, a trip to the server each if passed on as they are.
+                stream = fs.read(path, offset).buffered(1 shl 18)
             }
             var done = 0
             while (done < size) {

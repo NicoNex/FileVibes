@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Environment
 import android.os.storage.StorageManager
 import android.os.storage.StorageVolume
+import com.niconex.filevibes.R
 import com.niconex.filevibes.fs.Connection
 import com.niconex.filevibes.fs.Fs
 import com.niconex.filevibes.fs.LocalFs
@@ -69,7 +70,7 @@ class Mounts(private val context: Context, private val vault: Vault) {
         val disks = storage.storageVolumes.mapNotNull { v ->
             val mounted = v.state == Environment.MEDIA_MOUNTED || v.state == Environment.MEDIA_MOUNTED_READ_ONLY
             val root = v.directory?.takeIf { mounted } ?: return@mapNotNull null
-            val name = v.getDescription(context)
+            val name = if (v.isPrimary) context.getString(R.string.this_device) else v.getDescription(context)
             Mount(
                 id = if (v.isPrimary) PRIMARY else v.uuid ?: return@mapNotNull null,
                 name = name,

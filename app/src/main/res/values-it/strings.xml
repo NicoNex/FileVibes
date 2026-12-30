@@ -50,8 +50,8 @@
     <string name="wait">Lascia finire</string>
     <string name="stop_and_eject">Interrompi ed espelli</string>
     <string name="eject_last">Manca un tocco</string>
-    <string name="eject_last_text">Tutto è stato scritto su %1$s e FileVibes l\'ha rilasciata. Android riserva a sé l\'ultimo passo: apri le impostazioni di archiviazione e tocca Espelli accanto all\'unità.</string>
-    <string name="open_storage">Apri impostazioni di archiviazione</string>
+    <string name="eject_last_text">Tutto è stato scritto su %1$s e FileVibes l\'ha rilasciata. Android riserva a sé l\'ultimo passo: tocca Espelli nella pagina che si apre.</string>
+    <string name="open_storage">Vai a Espelli</string>
     <string name="use_shizuku">Espelli da qui con Shizuku</string>
     <string name="torn_drive">Un\'unità è stata rimossa senza espellerla. La prossima volta espellila prima, così non perdi file.</string>
     <string name="done">Fine</string>
@@ -318,4 +318,6 @@
         <item quantity="many">%1$d archivi estratti</item>
         <item quantity="other">%1$d archivi estratti</item>
     </plurals>
+    <string name="this_device">Dispositivo</string>
+    <string name="eject_failed">%1$s sta ancora scrivendo. Lasciala collegata e riprova.</string>
 </resources>

@@ -42,6 +42,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -106,7 +107,8 @@ fun Shell() {
         if (tabs && !compact) Rail(screen)
         Scaffold(
             Modifier.weight(1f),
-            snackbarHost = { SnackbarHost(snackbar) },
+            // Above the button and the toolbars of the files.
+            snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = if (screen == Screen.Files) 88.dp else 0.dp)) { Snackbar(it, shape = MaterialTheme.shapes.large) } },
             bottomBar = { if (tabs && compact) Bar(screen) },
             contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
         ) { padding ->

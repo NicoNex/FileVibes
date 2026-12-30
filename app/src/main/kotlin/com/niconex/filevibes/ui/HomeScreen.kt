@@ -102,7 +102,7 @@ fun HomeScreen() {
     val model = LocalModel.current
     val mounts by model.mounts.all.collectAsState()
     val wide = windowWidth() == Width.Expanded
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(bottom = 24.dp)) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
         SearchField(Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
         if (wide) Row(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f)) { Places(mounts) }
@@ -241,7 +241,7 @@ private fun ServerRow(mount: Mount, index: Int, count: Int) {
                 if (mount.online) IconButton({ model.eject(mount) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Eject, stringResource(R.string.disconnect_name, mount.name)) }
                 Box {
                     IconButton({ menu = true }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.more)) }
-                    DropdownMenu(menu, { menu = false }) {
+                    DropdownMenu(menu, { menu = false }, shape = MaterialTheme.shapes.large) {
                         if (c.protocol != com.niconex.filevibes.fs.Protocol.App) DropdownMenuItem({ Text(stringResource(R.string.edit)) }, { menu = false; model.push(Screen.EditServer(c)) })
                         DropdownMenuItem({ Text(stringResource(R.string.remove)) }, { menu = false; model.dialog = Dialog.Forget(mount) })
                     }

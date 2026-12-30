@@ -1,6 +1,7 @@
 package com.niconex.filevibes.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -35,6 +36,7 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -54,6 +56,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import coil3.compose.SubcomposeAsyncImage
 import com.niconex.filevibes.R
 import com.niconex.filevibes.data.kind
@@ -71,6 +74,13 @@ fun PicturesScreen(entries: List<Entry>, start: Int) {
     var bars by remember { mutableStateOf(true) }
     val entry = entries[pager.currentPage]
     // Always on black, whatever the theme: a photo's own tones are what is being looked at.
+    val window = LocalActivity.current!!.window
+    DisposableEffect(window) {
+        val icons = WindowCompat.getInsetsController(window, window.decorView)
+        val dark = icons.isAppearanceLightStatusBars
+        icons.isAppearanceLightStatusBars = false
+        onDispose { icons.isAppearanceLightStatusBars = dark }
+    }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         HorizontalPager(pager, Modifier.fillMaxSize(), pageSpacing = 16.dp, key = { entries[it].loc.toString() }) { page -> Picture(entries[page]) { bars = !bars } }
         if (bars) Row(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.5f)).statusBarsPadding().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {

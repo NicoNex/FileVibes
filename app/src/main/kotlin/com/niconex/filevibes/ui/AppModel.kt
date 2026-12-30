@@ -48,6 +48,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.IOException
 
 sealed interface Screen {
     data object Home : Screen
@@ -306,8 +307,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun transfer(c: Clip, to: Loc, onConflict: OnConflict) {
-        // A cut ends with its paste; a copy can be pasted again.
-        if (c === clip && c.move) clip = null
+        if (c === clip) clip = null
         transfers.copy(c.entries, to, onConflict, c.move)
     }
 
@@ -379,10 +379,17 @@ class AppModel(application: Application) : AndroidViewModel(application) {
                 dialog = null
                 return@launch say(text(R.string.disconnected, mount.name))
             }
-            val done = ejector.eject(mount)
+            val done = try {
+                ejector.eject(mount)
+            } catch (_: IOException) {
+                dialog = null
+                return@launch say(text(R.string.eject_failed, mount.name))
+            }
             if (dialog is Dialog.Eject) dialog = Dialog.Eject(mount, if (done == Ejected.Safe || mounts[mount.id] == null) Dialog.Phase.Safe else Dialog.Phase.Flushed)
         }
     }
+
+    fun openSystemPage(mount: Mount) = ejector.openSystemPage(mount)
 
     fun helper(): Ejector.Helper = runCatching { ejector.helper() }.getOrDefault(Ejector.Helper.Missing)
 

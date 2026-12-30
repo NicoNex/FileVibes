@@ -172,12 +172,14 @@ private fun NameDialog(title: String, initial: String, action: Int, close: () ->
 private fun BatchRename(entries: List<Entry>, close: () -> Unit) {
     val model = LocalModel.current
     var base by remember { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
     val names = batchNames(base.trim().ifEmpty { "…" }, entries)
     AlertDialog(
         close, title = { Text(pluralStringResource(R.plurals.rename_many, entries.size, entries.size)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(base, { base = it }, label = { Text(stringResource(R.string.name)) }, singleLine = true)
+                OutlinedTextField(base, { base = it }, Modifier.focusRequester(focus), label = { Text(stringResource(R.string.name)) }, singleLine = true)
                 Text(stringResource(R.string.rename_preview, names.first(), names.last()), style = MaterialTheme.typography.bodyMedium)
             }
         },
@@ -236,7 +238,7 @@ private fun EjectSheet(d: Dialog.Eject, close: () -> Unit) {
                     FilledTonalButton({ model.eject(d.mount, force = true) }, wide) { Text(stringResource(R.string.stop_and_eject)) }
                 }
                 Dialog.Phase.Flushed -> {
-                    Button({ context.startActivity(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS)) }, wide) { Text(stringResource(R.string.open_storage)) }
+                    Button({ model.openSystemPage(d.mount) }, wide) { Text(stringResource(R.string.open_storage)) }
                     if (remember { model.helper() } == Ejector.Helper.NeedsPermission)
                         FilledTonalButton({ model.allowHelper(d.mount) }, wide) { Text(stringResource(R.string.use_shizuku)) }
                 }
