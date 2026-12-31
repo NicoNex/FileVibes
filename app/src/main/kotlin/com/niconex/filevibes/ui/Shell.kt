@@ -7,9 +7,22 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -51,10 +64,13 @@ import androidx.compose.material3.WideNavigationRailItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -84,6 +100,15 @@ private fun look(tab: Screen) = when (tab) {
     else -> TabLook(R.string.settings, Icons.Outlined.Settings, Icons.Rounded.Settings)
 }
 
+/** Material's shared axis: what leaves is gone before what comes shows, so the two never blur together. */
+fun sharedAxis(deeper: Boolean): ContentTransform {
+    val way = if (deeper) 1 else -1
+    return slideInHorizontally(tween(300)) { way * it / 10 } + fadeIn(tween(210, 90)) togetherWith slideOutHorizontally(tween(300)) { -way * it / 10 } + fadeOut(tween(90))
+}
+
+/** Tabs lie side by side, so none of them comes from further in. */
+private val betweenTabs = (fadeIn(tween(210, 90)) togetherWith fadeOut(tween(90))).let { fade -> NavDisplay.transitionSpec { fade } + NavDisplay.popTransitionSpec { fade } }
+
 @Composable
 fun Shell() {
     val model = LocalModel.current
@@ -99,23 +124,38 @@ fun Shell() {
     val screen = model.stack.last()
     val tabs = screen in TABS
     val compact = windowWidth() == Width.Compact
-    Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
-        if (tabs && !compact) Rail(screen)
+    // The bar and the rail lie over the screens, and the tabs leave room for them: nothing changes size as they come and go.
+    var room by remember { mutableStateOf(PaddingValues()) }
+    val density = LocalDensity.current
+    // Leaving a tab, the bar still shows which one it was.
+    val tab = model.stack.last { it in TABS }
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         Scaffold(
-            Modifier.weight(1f),
             // Above the button and the toolbars of the files.
             snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = if (screen != Screen.Files) 0.dp else if (compact) 88.dp else 124.dp)) { Snackbar(it, shape = MaterialTheme.shapes.large) } },
-            bottomBar = { if (tabs && compact) Bar(screen) },
+            bottomBar = {
+                AnimatedVisibility(tabs && compact, enter = slideInVertically(tween(300)) { it }, exit = slideOutVertically(tween(300)) { it }) {
+                    Box(Modifier.onSizeChanged { room = PaddingValues(bottom = with(density) { it.height.toDp() }) }) { Bar(tab) }
+                }
+            },
             contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
-        ) { padding ->
+        ) { _ ->
             NavDisplay(
                 backStack = model.stack,
-                modifier = Modifier.padding(padding).consumeWindowInsets(padding),
                 onBack = model::pop,
+                transitionSpec = { sharedAxis(deeper = true) },
+                popTransitionSpec = { sharedAxis(deeper = false) },
+                // Under the finger the screen slides off the one below.
+                predictivePopTransitionSpec = { slideInHorizontally(tween(300, easing = LinearEasing)) { -it / 4 } togetherWith slideOutHorizontally(tween(300, easing = LinearEasing)) { it } },
             ) { key ->
                 // The key goes into the saved state, where a screen's own text would bring along every picture it shows, or a password.
-                NavEntry(key, contentKey = System.identityHashCode(key)) { Content(it) }
+                NavEntry(key, contentKey = System.identityHashCode(key), metadata = if (key in TABS) betweenTabs else emptyMap()) {
+                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).then(if (it in TABS) Modifier.padding(room).consumeWindowInsets(room) else Modifier)) { Content(it) }
+                }
             }
+        }
+        AnimatedVisibility(tabs && !compact, enter = slideInHorizontally(tween(300)) { -it }, exit = slideOutHorizontally(tween(300)) { -it }) {
+            Box(Modifier.onSizeChanged { room = PaddingValues(start = with(density) { it.width.toDp() }) }) { Rail(tab) }
         }
     }
     Dialogs()

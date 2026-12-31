@@ -1,6 +1,7 @@
 package com.niconex.filevibes.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -86,6 +87,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -114,6 +116,7 @@ import com.niconex.filevibes.fs.UntrustedServer
 import com.niconex.filevibes.ops.Sort
 import com.niconex.filevibes.ops.SortBy
 import com.niconex.filevibes.ops.isArchive
+import kotlinx.coroutines.delay
 
 /** One folder on a phone; places beside it on a tablet, and a second folder for moving things across. */
 @Composable
@@ -184,18 +187,27 @@ fun PaneView(pane: Pane, modifier: Modifier, framed: Boolean, active: Boolean = 
     }
 }
 
+private class Contents(val files: List<Entry>, val waiting: Boolean, val error: Exception?)
+
 /** The folder's files, or what there is to say instead. */
 @Composable
-fun PaneBody(pane: Pane, empty: String, modifier: Modifier, onOpen: ((Entry) -> Unit)? = null) = PullToRefreshBox(pane.loading && pane.entries.isNotEmpty(), pane::refresh, modifier) {
-    val error = pane.error
-    when {
-        error != null -> Problem(pane, error)
-        pane.loading && pane.entries.isEmpty() -> Waiting()
-        pane.shown.isEmpty() -> Empty(empty)
-        else -> key(pane.loc) {
-            // By the time the list goes, the pane is somewhere else.
-            val here = pane.loc
-            FileList(pane, pane.scroll[here], onScroll = { pane.scroll[here] = it }, onOpen = onOpen)
+fun PaneBody(pane: Pane, empty: String, modifier: Modifier, onOpen: ((Entry) -> Unit)? = null) {
+    var pulled by remember { mutableStateOf(false) }
+    // A folder read again in a blink needs no indicator, unless someone asked.
+    val slow by produceState(false, pane.loading) { if (pane.loading) delay(300) else pulled = false; value = pane.loading }
+    PullToRefreshBox(pane.loading && pane.entries.isNotEmpty() && (pulled || slow), { pulled = true; pane.refresh() }, modifier) {
+        AnimatedContent(pane.loc, Modifier.fillMaxSize(), transitionSpec = { sharedAxis(pane.deeper) }, label = "folder") { here ->
+            // The pane has moved on by the time a folder leaves, so that one keeps what it last showed.
+            val now = Contents(pane.shown, pane.loading && pane.entries.isEmpty(), pane.error)
+            val last = remember { arrayOf(now) }
+            if (here == pane.loc) last[0] = now
+            val was = last[0]
+            when {
+                was.error != null -> Problem(pane, was.error)
+                was.files.isNotEmpty() -> FileList(pane, was.files, pane.scroll[here], onScroll = { pane.scroll[here] = it }, onOpen = onOpen)
+                was.waiting -> Waiting()
+                else -> Empty(empty)
+            }
         }
     }
 }
@@ -314,10 +326,9 @@ fun Crumbs(pane: Pane) {
 
 /** Any listing, as rows or tiles. [scrolled] is where it was left. */
 @Composable
-fun FileList(listing: Listing, scrolled: Pair<Int, Int>? = null, onScroll: (Pair<Int, Int>) -> Unit = {}, where: Boolean = false, onOpen: ((Entry) -> Unit)? = null) {
+fun FileList(listing: Listing, files: List<Entry> = listing.shown, scrolled: Pair<Int, Int>? = null, onScroll: (Pair<Int, Int>) -> Unit = {}, where: Boolean = false, onOpen: ((Entry) -> Unit)? = null) {
     val model = LocalModel.current
     val haptics = LocalHapticFeedback.current
-    val files = listing.shown
     // Rows and tiles both live in a grid: turning one into the other keeps the place.
     val state = remember { LazyGridState(scrolled?.first ?: 0, scrolled?.second ?: 0) }
     DisposableEffect(state) { onDispose { onScroll(state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset) } }
@@ -461,7 +472,11 @@ private fun NewButton(pane: Pane, modifier: Modifier) {
 }
 
 @Composable
-fun Waiting() = Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator(Modifier.size(64.dp)) }
+fun Waiting() = Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    // Most folders answer before anyone could read this, and a flash of it looks like a stutter.
+    val late by produceState(false) { delay(200); value = true }
+    if (late) LoadingIndicator(Modifier.size(64.dp))
+}
 
 @Composable
 fun Empty(text: String, action: @Composable () -> Unit = {}) = Column(

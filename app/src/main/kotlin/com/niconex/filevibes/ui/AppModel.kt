@@ -143,6 +143,15 @@ class Pane(model: AppModel, private val clip: Clip? = null) : Listing(model) {
     /** Where each folder was scrolled to. */
     val scroll = HashMap<Loc, Pair<Int, Int>>()
 
+    /** What the latest folders held, to show at once on the way back while they are read again. */
+    private val known = object : LinkedHashMap<Loc, List<Entry>>() {
+        override fun removeEldestEntry(eldest: Map.Entry<Loc, List<Entry>>) = size > 32
+    }
+
+    /** Whether the last step went further in, rather than back or up. */
+    var deeper = true
+        private set
+
     override val shown by derivedStateOf {
         val prefs = model.prefs
         entries.filter { (clip == null || it.isDir && it.loc !in taken) && (prefs.showHidden || !it.hidden) && (filter.isNullOrBlank() || it.name.contains(filter!!.trim(), ignoreCase = true)) }.sortedWith(prefs.sort)
@@ -151,7 +160,7 @@ class Pane(model: AppModel, private val clip: Clip? = null) : Listing(model) {
     fun open(to: Loc, remember: Boolean = true) {
         if (to == loc) return refresh()
         if (remember) trail += loc
-        go(to)
+        go(to, deeper = loc !in to)
     }
 
     /** Opens [to] as a fresh start: back then leaves the files instead of retracing older steps. */
@@ -160,11 +169,12 @@ class Pane(model: AppModel, private val clip: Clip? = null) : Listing(model) {
         go(to)
     }
 
-    fun back() { trail.removeLastOrNull()?.let(::go) }
+    fun back() { trail.removeLastOrNull()?.let { go(it, deeper = false) } }
 
-    private fun go(to: Loc) {
+    private fun go(to: Loc, deeper: Boolean = true) {
+        this.deeper = deeper
         loc = to
-        entries = emptyList()
+        entries = known[to].orEmpty()
         error = null
         filter = null
         clearSelection()
@@ -173,12 +183,13 @@ class Pane(model: AppModel, private val clip: Clip? = null) : Listing(model) {
 
     fun refresh() {
         val at = loc
-        load({ model.mounts.answered(at.mount) }) { model.mounts.fs(at.mount).list(at.path) }
+        load({ known[at] = entries; model.mounts.answered(at.mount) }) { model.mounts.fs(at.mount).list(at.path) }
     }
 
     /** Leaves a mount that is going away. */
     fun leave(mount: String) {
         trail.removeAll { it.mount == mount }
+        known.keys.removeAll { it.mount == mount }
         if (loc.mount == mount) go(Loc(Mounts.PRIMARY, "/"))
     }
 }
