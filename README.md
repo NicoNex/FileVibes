@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/01_home.png" width="240" alt="FileVibes home screen: free space on the phone, a USB drive with an eject button, and SFTP, NFS and SMB servers">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/01_home.png" width="240" alt="FileVibes home screen: free space on the phone, downloads, favorite folders and a USB drive with an eject button">
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/02_server_files.png" width="240" alt="Photo thumbnails from a Windows SMB share in the FileVibes Android file manager">
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/08_files_dark.png" width="240" alt="A folder and two files selected in FileVibes with the dark theme">
 </p>
@@ -67,6 +67,7 @@ Tap `known_hosts`, `authorized_keys` or any other file without an extension. Fil
 
 <p align="center">
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/09_text_editor.png" width="240" alt="Editing an SSH config file on Android in the FileVibes text editor, with line numbers">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/07_home_dark.png" width="240" alt="Favorite folders, a USB drive and SFTP, SMB and NFS servers on the FileVibes home screen, dark theme">
 </p>
 
 ### Use the whole width of a tablet
