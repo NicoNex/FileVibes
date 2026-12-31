@@ -10,7 +10,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -92,7 +91,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.offset
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
@@ -170,10 +168,10 @@ fun Shell() {
         AnimatedVisibility(tabs && !compact, enter = slideInHorizontally(tween(300)) { -it }, exit = slideOutHorizontally(tween(300)) { -it }) {
             Box(Modifier.onSizeChanged { room = PaddingValues(start = with(density) { it.width.toDp() }) }) { Rail(tab) }
         }
-        // Beside the button that creates files, where there is one.
-        val aside = animateDpAsState(if (tab == Screen.Files && model.clip == null && model.pane.error == null) 72.dp else 0.dp, MaterialTheme.motionScheme.defaultSpatialSpec())
+        // In the middle, or as far left as leaves room for the button that creates files: the same on every tab, so it stays still.
+        val aside = with(density) { (LocalWindowInfo.current.containerSize.width.toDp() / 2 - (TAB_WIDTH * TABS.size / 2 + 8.dp) - 80.dp).coerceAtMost(0.dp) }
         // What can be done with the chosen files takes its place.
-        Rising(tabs && compact && !choosing, Modifier.align(Alignment.BottomCenter).offset { IntOffset(-(aside.value / 2).roundToPx(), 0) }) { Pill(tab, scroll) }
+        Rising(tabs && compact && !choosing, Modifier.align(Alignment.BottomCenter).offset(x = aside)) { Pill(tab, scroll) }
     }
     Dialogs()
 }
@@ -228,7 +226,7 @@ private fun Pill(current: Screen, scroll: FloatingToolbarScrollBehavior) {
         ) {
             TABS.forEach { tab ->
                 Row(
-                    Modifier.width(112.dp).height(48.dp).clip(CircleShape).selectable(tab == current, role = Role.Tab) { model.choose(tab) },
+                    Modifier.width(TAB_WIDTH).height(48.dp).clip(CircleShape).selectable(tab == current, role = Role.Tab) { model.choose(tab) },
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
                 ) {
                     CompositionLocalProvider(LocalContentColor provides if (tab == current) scheme.onSecondaryContainer else scheme.onSurfaceVariant) {
@@ -312,6 +310,8 @@ private fun Welcome() {
         }
     }
 }
+
+private val TAB_WIDTH = 96.dp
 
 /** What the floating tabs take of the bottom of a phone's screen. */
 val PILL_ROOM = 72.dp
