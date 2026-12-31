@@ -251,6 +251,9 @@
         <item quantity="many">%1$d file</item>
         <item quantity="other">%1$d file</item>
     </plurals>
+    <string name="peek">Anteprima</string>
+    <string name="pick">Seleziona questo file</string>
+    <string name="only_selected">Mostra solo i file selezionati</string>
     <plurals name="selected">
         <item quantity="one">%1$d selezionato</item>
         <item quantity="many">%1$d selezionati</item>

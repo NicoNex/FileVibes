@@ -39,6 +39,7 @@ import com.niconex.filevibes.fs.Loc
 import com.niconex.filevibes.fs.LoginFailed
 import com.niconex.filevibes.fs.Protocol
 import com.niconex.filevibes.fs.UntrustedServer
+import java.util.IdentityHashMap
 import org.apache.commons.compress.utils.IOUtils
 import com.niconex.filevibes.ops.FileOps
 import com.niconex.filevibes.ops.Meter
@@ -69,7 +70,8 @@ sealed interface Screen {
     data object Trash : Screen
     data object AddServer : Screen
     data class EditServer(val connection: Connection) : Screen
-    data class Pictures(val entries: List<Entry>, val start: Int) : Screen
+    /** With [picking], a look at the files among which some are being selected. */
+    data class Pictures(val entries: List<Entry>, val start: Int, val picking: Listing? = null) : Screen
     data class Text(val entry: Entry) : Screen
     /** Where [clip] goes; an empty one looks for a folder to keep as a favorite. */
     data class Destination(val clip: Clip, val pane: Pane) : Screen
@@ -102,6 +104,10 @@ open class Listing(protected val model: AppModel) {
     var loading by mutableStateOf(false)
     var error by mutableStateOf<Exception?>(null)
     var selected by mutableStateOf(emptySet<Loc>())
+    /** Shows the selected files alone, to look them over. */
+    var onlySelected by mutableStateOf(false)
+    /** Where the list was left. */
+    var scrolled: Pair<Int, Int>? = null
     open val shown: List<Entry> get() = entries
     /** Off where files are only opened. */
     open val selectable get() = true
@@ -111,9 +117,15 @@ open class Listing(protected val model: AppModel) {
     val selection: List<Entry> get() = shown.filter { it.loc in selected }
     private var job: Job? = null
 
-    fun toggle(entry: Entry) { selected = if (entry.loc in selected) selected - entry.loc else selected + entry.loc }
-    fun selectAll() { selected = if (selected.size == shown.size) emptySet() else shown.map { it.loc }.toSet() }
+    fun toggle(entry: Entry) {
+        // A new selection starts among all the files.
+        if (selected.isEmpty()) onlySelected = false
+        selected = if (entry.loc in selected) selected - entry.loc else selected + entry.loc
+    }
+    fun selectAll() { onlySelected = false; selected = if (selected.size == shown.size) emptySet() else shown.map { it.loc }.toSet() }
     fun clearSelection() { selected = emptySet() }
+    /** Back from the selected files to all of them, then to none selected. */
+    fun stepBack() { if (onlySelected) onlySelected = false else clearSelection() }
 
     fun load(onDone: () -> Unit = {}, block: suspend () -> List<Entry>) {
         job?.cancel()
@@ -292,15 +304,24 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         picker.pane.open(loc)
     }
 
-    fun open(entry: Entry, among: List<Entry> = listOf(entry)) {
+    fun open(entry: Entry, among: List<Entry> = listOf(entry), picking: Listing? = null) {
         val kind = entry.kind
         when {
             entry.isDir -> if (stack.last() == Screen.Files) pane.open(entry.loc) else browse(entry.loc)
-            kind == Kind.Image -> among.filter { it.kind == Kind.Image }.let { push(Screen.Pictures(it, it.indexOf(entry))) }
+            kind == Kind.Image -> among.filter { it.kind == Kind.Image }.let { push(Screen.Pictures(it, it.indexOf(entry), picking)) }
             isArchive(entry.name) -> dialog = Dialog.Extract(entry)
             isText(entry.label) || kind == Kind.Other -> openByContents(entry)
             else -> openWith(entry)
         }
+    }
+
+    private val listings = IdentityHashMap<Screen, Listing>()
+
+    /** The files of a [screen], which keep their selection while another screen lies on top. */
+    @Suppress("UNCHECKED_CAST")
+    fun <T : Listing> listingOf(screen: Screen, make: () -> T): T {
+        listings.keys.retainAll { kept -> stack.any { it === kept } }
+        return listings.getOrPut(screen, make) as T
     }
 
     private var opening: Job? = null

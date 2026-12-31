@@ -88,13 +88,15 @@ private class SortedListing(model: AppModel, first: Sort) : Listing(model) {
     var arranged by mutableStateOf(emptyList<Entry>() to first)
     override val shown get() = arranged.first
     override val sort get() = arranged.second
+    /** The search that found the files. */
+    var asked: Any? = null
 }
 
 /** Files from all over, too many to put in [order] on the main thread. */
 @Composable
-private fun rememberSorted(order: () -> Sort): Listing {
+private fun rememberSorted(screen: Screen, order: () -> Sort): SortedListing {
     val model = LocalModel.current
-    val listing = remember { SortedListing(model, order()) }
+    val listing = remember { model.listingOf(screen) { SortedListing(model, order()) } }
     LaunchedEffect(listing) {
         // Not collectLatest: a sort that outlasts the next find would never be seen.
         snapshotFlow { listing.entries to order() }.collect { (files, sort) ->
@@ -107,13 +109,13 @@ private fun rememberSorted(order: () -> Sort): Listing {
 /** A listing under a title, with the tools for whatever is selected. */
 @Composable
 private fun ListScreen(listing: Listing, bar: @Composable () -> Unit, empty: String, tools: @Composable () -> Unit = { SelectionTools(listing) }, header: @Composable () -> Unit = {}, where: Boolean = false, onOpen: ((Entry) -> Unit)? = null) {
-    BackHandler(listing.selected.isNotEmpty(), listing::clearSelection)
+    BackHandler(listing.selected.isNotEmpty(), listing::stepBack)
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).statusBarsPadding().navigationBarsPadding().imePadding()) {
         Column {
             if (listing.selected.isEmpty()) bar() else SelectionBar(listing)
             header()
             when {
-                listing.shown.isNotEmpty() -> FileList(listing, where = where, onOpen = onOpen)
+                listing.shown.isNotEmpty() -> FileList(listing, scrolled = listing.scrolled, onScroll = { listing.scrolled = it }, where = where, onOpen = onOpen)
                 listing.loading || listing.entries.isNotEmpty() -> Waiting()
                 listing.error != null -> Empty(listing.error!!.explain(LocalResources.current))
                 else -> Empty(empty)
@@ -156,10 +158,11 @@ fun DestinationScreen(screen: Screen.Destination) {
 }
 
 @Composable
-fun CollectionScreen(category: Category) {
+fun CollectionScreen(screen: Screen.Collection) {
+    val category = screen.category
     val model = LocalModel.current
     val prefs = model.prefs
-    val listing = rememberSorted { prefs.collectionSort }
+    val listing = rememberSorted(screen) { prefs.collectionSort }
     OnChange { listing.load { model.media.of(category) } }
     ListScreen(listing, { TitleBar(stringResource(category.label)) { SortButton(prefs.collectionSort) { prefs.collectionSort = it } } }, stringResource(R.string.empty_category), where = category != Category.Images && category != Category.Videos)
 }
@@ -218,9 +221,10 @@ private suspend fun walk(fs: Fs, from: String, hidden: Boolean, visit: (Entry) -
 }
 
 @Composable
-fun SearchScreen(from: Loc) {
+fun SearchScreen(screen: Screen.Search) {
+    val from = screen.from
     val model = LocalModel.current
-    val listing = rememberSorted { model.prefs.sort }
+    val listing = rememberSorted(screen) { model.prefs.sort }
     var query by rememberSaveable { mutableStateOf("") }
     var kind by rememberSaveable { mutableStateOf<Kind?>(null) }
     val focus = remember { FocusRequester() }
@@ -228,6 +232,10 @@ fun SearchScreen(from: Loc) {
     LaunchedEffect(Unit) { if (query.isEmpty() && kind == null) focus.requestFocus() }
     LaunchedEffect(query, kind, model.changes) {
         val q = query.trim()
+        // Back from a file, what was found and selected is still there.
+        val asked = Triple(q, kind, model.changes)
+        if (listing.asked == asked) return@LaunchedEffect
+        listing.asked = null
         listing.clearSelection()
         listing.entries = emptyList()
         listing.error = null
@@ -252,6 +260,7 @@ fun SearchScreen(from: Loc) {
                 }
                 listing.entries = found
             }
+            listing.asked = asked
         } finally {
             listing.loading = false
         }
@@ -283,9 +292,10 @@ fun SearchScreen(from: Loc) {
 private class Usage(val byKind: Map<Kind, Long>, val folders: List<Pair<Entry, Long>>)
 
 @Composable
-fun AnalyzeScreen(mount: String) {
+fun AnalyzeScreen(screen: Screen.Analyze) {
+    val mount = screen.mount
     val model = LocalModel.current
-    val listing = remember { Listing(model) }
+    val listing = remember { model.listingOf(screen) { Listing(model) } }
     var usage by remember { mutableStateOf<Usage?>(null) }
     OnChange {
         listing.load {

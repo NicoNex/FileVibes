@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -29,8 +30,10 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -48,9 +51,11 @@ import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Eject
+import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Share
@@ -78,6 +83,7 @@ import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleFloatingActionButton
 import androidx.compose.material3.ToggleFloatingActionButtonDefaults.animateIcon
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -110,6 +116,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.niconex.filevibes.R
+import com.niconex.filevibes.data.Kind
+import com.niconex.filevibes.data.kind
 import com.niconex.filevibes.data.MountKind
 import com.niconex.filevibes.fs.Entry
 import com.niconex.filevibes.fs.Loc
@@ -171,7 +179,7 @@ private fun PlacesColumn(modifier: Modifier) {
 fun PaneView(pane: Pane, modifier: Modifier, framed: Boolean, active: Boolean = true) {
     val model = LocalModel.current
     BackHandler(enabled = active && (pane.canGoBack || pane.selected.isNotEmpty() || pane.filter != null)) {
-        if (pane.selected.isNotEmpty()) pane.clearSelection() else if (pane.filter != null) pane.filter = null else pane.back()
+        if (pane.selected.isNotEmpty()) pane.stepBack() else if (pane.filter != null) pane.filter = null else pane.back()
     }
     Surface(
         modifier, shape = if (framed) RoundedCornerShape(28.dp) else RoundedCornerShape(0.dp),
@@ -291,10 +299,13 @@ fun SelectionBar(listing: Listing) {
     val selection = listing.selection
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(64.dp), verticalAlignment = Alignment.CenterVertically) {
         BarButton(Icons.Rounded.Close, R.string.clear_selection, onClick = listing::clearSelection)
-        Text(
-            pluralStringResource(R.plurals.selected, selection.size, selection.size), Modifier.weight(1f).padding(start = 4.dp),
-            style = MaterialTheme.typography.titleLargeEmphasized, maxLines = 1,
-        )
+        Box(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+            ToggleButton(listing.onlySelected, { listing.onlySelected = it }) {
+                Icon(Icons.Rounded.FilterList, stringResource(R.string.only_selected), Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(pluralStringResource(R.plurals.selected, selection.size, selection.size), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
         val bytes = selection.sumOf { it.size.coerceAtLeast(0) }
         if (bytes > 0) Text(size(bytes), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         BarButton(Icons.Rounded.SelectAll, R.string.select_all, onClick = listing::selectAll)
@@ -336,9 +347,11 @@ fun Crumbs(pane: Pane, modifier: Modifier = Modifier) {
 
 /** Any listing, as rows or tiles. [scrolled] is where it was left. */
 @Composable
-fun FileList(listing: Listing, files: List<Entry> = listing.shown, scrolled: Pair<Int, Int>? = null, onScroll: (Pair<Int, Int>) -> Unit = {}, where: Boolean = false, onOpen: ((Entry) -> Unit)? = null) {
+fun FileList(listing: Listing, all: List<Entry> = listing.shown, scrolled: Pair<Int, Int>? = null, onScroll: (Pair<Int, Int>) -> Unit = {}, where: Boolean = false, onOpen: ((Entry) -> Unit)? = null) {
     val model = LocalModel.current
     val haptics = LocalHapticFeedback.current
+    val only = listing.onlySelected && listing.selected.isNotEmpty()
+    val files = if (only) all.filter { it.loc in listing.selected } else all
     // Rows and tiles both live in a grid: turning one into the other keeps the place.
     val state = remember { LazyGridState(scrolled?.first ?: 0, scrolled?.second ?: 0) }
     DisposableEffect(state) { onDispose { onScroll(state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset) } }
@@ -350,21 +363,23 @@ fun FileList(listing: Listing, files: List<Entry> = listing.shown, scrolled: Pai
     // Tiles have no room for where a file is.
     val grid = model.prefs.grid && !where
     LazyVerticalGrid(
-        if (grid) GridCells.Adaptive(108.dp) else GridCells.Fixed(1), Modifier.fillMaxSize(), state,
+        if (grid) GridCells.Adaptive(108.dp) else GridCells.Fixed(1), Modifier.fillMaxSize(), if (only) rememberLazyGridState() else state,
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = PILL_ROOM + 64.dp),
         verticalArrangement = Arrangement.spacedBy(if (grid) 8.dp else ListItemDefaults.SegmentedGap),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         itemsIndexed(files, key = { _, e -> e.loc.toString() }, contentType = { _, _ -> grid }) { i, e ->
             val selected = e.loc in listing.selected
-            if (grid) FileTile(e, selected, { tap(e) }, { hold(e) }, Modifier.animateItem())
-            else FileRow(e, selected, i, files.size, where, listing.sort?.by == SortBy.Added, { tap(e) }, { hold(e) }, Modifier.animateItem())
+            // While files are being selected a tap selects, so looking at one has a button of its own.
+            val peek = if (listing.selected.isNotEmpty() && onOpen == null && !e.isDir && e.kind != Kind.App && !isArchive(e.name)) ({ model.open(e, files, listing) }) else null
+            if (grid) FileTile(e, selected, { tap(e) }, { hold(e) }, peek, Modifier.animateItem())
+            else FileRow(e, selected, i, files.size, where, listing.sort?.by == SortBy.Added, { tap(e) }, { hold(e) }, peek, Modifier.animateItem())
         }
     }
 }
 
 @Composable
-fun FileRow(e: Entry, selected: Boolean, index: Int, count: Int, where: Boolean, byAdded: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier = Modifier) {
+fun FileRow(e: Entry, selected: Boolean, index: Int, count: Int, where: Boolean, byAdded: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, peek: (() -> Unit)?, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     SegmentedListItem(
         selected = selected, onClick = onClick, onLongClick = onLongClick, modifier = modifier,
@@ -374,12 +389,12 @@ fun FileRow(e: Entry, selected: Boolean, index: Int, count: Int, where: Boolean,
             val facts = listOf(if (e.isDir) "" else size(e.size), date(context, if (byAdded) e.added else e.modified)).filter { it.isNotEmpty() }.joinToString("   ")
             Text(if (where) e.loc.parent!!.path else facts, maxLines = 1, overflow = TextOverflow.Ellipsis)
         },
-        trailingContent = if (where && !e.isDir) ({ Text(size(e.size)) }) else null,
+        trailingContent = if (peek != null) ({ BarButton(Icons.Rounded.OpenInFull, R.string.peek, onClick = peek) }) else if (where && !e.isDir) ({ Text(size(e.size)) }) else null,
     ) { Text(e.label, maxLines = 2, overflow = TextOverflow.Ellipsis) }
 }
 
 @Composable
-private fun FileTile(e: Entry, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier) {
+private fun FileTile(e: Entry, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, peek: (() -> Unit)?, modifier: Modifier) {
     Surface(
         modifier.clip(MaterialTheme.shapes.large).combinedClickable(onClick = onClick, onLongClick = onLongClick).semantics { this.selected = selected },
         // A folder is its own card.
@@ -390,6 +405,14 @@ private fun FileTile(e: Entry, selected: Boolean, onClick: () -> Unit, onLongCli
                 FileBadge(e, selected, if (e.isDir || pictureOf(e) != null) maxHeight else maxHeight * 0.75f)
             }
             Text(e.label, style = MaterialTheme.typography.labelMedium, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        }
+        if (peek != null) Box(contentAlignment = Alignment.TopEnd) {
+            IconButton(peek, Modifier.size(44.dp)) {
+                Icon(
+                    Icons.Rounded.OpenInFull, stringResource(R.string.peek), tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(28.dp).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f), CircleShape).padding(6.dp),
+                )
+            }
         }
     }
 }

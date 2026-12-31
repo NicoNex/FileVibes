@@ -10,21 +10,28 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -40,6 +47,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -49,7 +57,7 @@ import com.niconex.filevibes.R
 import com.niconex.filevibes.fs.Entry
 
 @Composable
-fun PicturesScreen(entries: List<Entry>, start: Int) {
+fun PicturesScreen(entries: List<Entry>, start: Int, picking: Listing?) {
     val model = LocalModel.current
     val pager = rememberPagerState(start) { entries.size }
     var bars by remember { mutableStateOf(true) }
@@ -70,6 +78,14 @@ fun PicturesScreen(entries: List<Entry>, start: Int) {
             IconButton({ model.dialog = Dialog.Info(listOf(entry)) }) { Icon(Icons.Rounded.Info, stringResource(R.string.details), tint = Color.White) }
             IconButton({ model.share(listOf(entry)) }) { Icon(Icons.Rounded.Share, stringResource(R.string.share), tint = Color.White) }
             IconButton({ model.openWith(entry, choose = true) }) { Icon(Icons.AutoMirrored.Rounded.OpenInNew, stringResource(R.string.open_with), tint = Color.White) }
+        }
+        if (picking != null) {
+            val picked = entry.loc in picking.selected
+            ToggleButton(picked, { picking.toggle(entry) }, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp).height(56.dp)) {
+                Icon(if (picked) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, stringResource(R.string.pick))
+                Spacer(Modifier.width(8.dp))
+                Text(pluralStringResource(R.plurals.selected, picking.selected.size, picking.selected.size), style = MaterialTheme.typography.titleMedium)
+            }
         }
     }
 }

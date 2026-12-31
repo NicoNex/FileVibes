@@ -17,7 +17,7 @@
 <p align="center">
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/01_home.png" width="240" alt="FileVibes home screen: free space on the phone, downloads, favorite folders and a USB drive with an eject button">
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/02_server_files.png" width="240" alt="Photo thumbnails from a Windows SMB share in the FileVibes Android file manager">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/08_files_dark.png" width="240" alt="A folder and two files selected in FileVibes with the dark theme">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/08_files_dark.png" width="240" alt="Three photos selected in FileVibes, each still showing its picture, with the dark theme">
 </p>
 
 Your photos are on the phone, your films are on the NAS and the file you need is on a USB stick. FileVibes puts them on one screen, and copies between any two of them.

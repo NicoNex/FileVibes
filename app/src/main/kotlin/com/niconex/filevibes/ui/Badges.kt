@@ -2,12 +2,16 @@ package com.niconex.filevibes.ui
 
 import android.content.Context
 import android.content.pm.PackageManager
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -28,7 +32,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.toPath
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,23 +41,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Matrix
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.graphics.shapes.Morph
+import androidx.compose.ui.unit.dp
 import androidx.graphics.shapes.RoundedPolygon
 import coil3.ImageLoader
 import coil3.asImage
@@ -121,35 +118,29 @@ val Kind.colors: Pair<Color, Color>
         }
     }
 
-class MorphShape(private val morph: Morph, private val progress: Float) : Shape {
-    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-        val path: Path = morph.toPath(progress)
-        path.transform(Matrix().apply { scale(size.width, size.height) })
-        return Outline.Generic(path)
-    }
-}
-
-/** The file's thumbnail or its kind's shape, which turns into a ticked one when [selected]. */
+/** The file's thumbnail or its kind's shape. When [selected] it draws back a little for a tick, and still shows what it is. */
 @Composable
 fun FileBadge(entry: Entry, selected: Boolean, size: Dp) {
     val kind = entry.kind
-    val mark = if (selected) Icons.Rounded.Check else if (entry.isLink) Icons.Rounded.Link else null
-    if (kind == Kind.Folder) return FolderMark(size, mark, selected)
     val picture = pictureOf(entry)
-    val progress by animateFloatAsState(if (selected) 1f else 0f, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "badge")
+    val back by animateFloatAsState(if (selected) 0.86f else 1f, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "badge")
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
-        if (picture != null && progress < 0.05f) {
-            AsyncImage(
-                picture, contentDescription = null, contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(size / 4)).background(kind.colors.first),
-            )
-            if (kind == Kind.Video) KindMark(kind, size * 0.45f)
-        } else {
-            val morph = remember(kind) { Morph(if (picture != null) MaterialShapes.Square else kind.polygon, MaterialShapes.Sunny) }
-            val (container, content) = if (selected) MaterialTheme.colorScheme.run { primary to onPrimary } else kind.colors
-            // Springs overshoot; a morph past its ends would turn inside out.
-            Box(Modifier.fillMaxSize().clip(MorphShape(morph, progress.coerceIn(0f, 1f))).background(container), contentAlignment = Alignment.Center) {
-                Icon(mark ?: kind.icon, null, Modifier.size(size * 0.5f), tint = content)
+        Box(Modifier.graphicsLayer { scaleX = back; scaleY = back }, contentAlignment = Alignment.Center) {
+            if (picture != null) {
+                AsyncImage(
+                    picture, contentDescription = null, contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(size).clip(RoundedCornerShape(size / 4)).background(kind.colors.first),
+                )
+                if (kind == Kind.Video) KindMark(kind, size * 0.45f)
+            } else KindMark(kind, size, if (entry.isLink) Icons.Rounded.Link else null, selected)
+        }
+        AnimatedVisibility(selected, Modifier.align(Alignment.BottomEnd), enter = scaleIn(MaterialTheme.motionScheme.fastSpatialSpec()), exit = scaleOut()) {
+            val scheme = MaterialTheme.colorScheme
+            // The rim is of the card's colour, and keeps the tick apart from any picture.
+            Box(Modifier.size((size * 0.36f).coerceIn(22.dp, 32.dp)).clip(MaterialShapes.Sunny.toShape()).background(scheme.secondaryContainer).padding(2.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxSize().clip(MaterialShapes.Sunny.toShape()).background(scheme.primary), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Check, null, Modifier.fillMaxSize(0.66f), tint = scheme.onPrimary)
+                }
             }
         }
     }
@@ -161,15 +152,15 @@ fun BarButton(icon: ImageVector, label: Int, enabled: Boolean = true, onClick: (
     IconButton(onClick, enabled = enabled, shapes = IconButtonDefaults.shapes()) { Icon(icon, stringResource(label)) }
 
 @Composable
-fun KindMark(kind: Kind, size: Dp) {
-    if (kind == Kind.Folder) return FolderMark(size)
-    val (container, content) = kind.colors
+fun KindMark(kind: Kind, size: Dp, mark: ImageVector? = null, selected: Boolean = false) {
+    if (kind == Kind.Folder) return FolderMark(size, mark, selected)
+    val (container, content) = if (selected) MaterialTheme.colorScheme.run { primary to onPrimary } else kind.colors
     Box(Modifier.size(size).clip(kind.polygon.toShape()).background(container), contentAlignment = Alignment.Center) {
-        Icon(kind.icon, null, Modifier.size(size * 0.5f), tint = content)
+        Icon(mark ?: kind.icon, null, Modifier.size(size * 0.5f), tint = content)
     }
 }
 
-// The folder of the app's icon, 50 wide and 43 high.
+// A folder, 50 wide and 43 high.
 private val FOLDER_BACK = PathParser().parsePathString("M0,7 a7,7 0 0 1 7,-7 h11.5 a7,7 0 0 1 5,2.1 l3.6,3.7 h16 a7,7 0 0 1 7,7 v22 a7,7 0 0 1 -7,7 h-36 a7,7 0 0 1 -7,-7 z").toPath()
 private val FOLDER_FRONT = PathParser().parsePathString("M0,19 a6,6 0 0 1 6,-6 h38 a6,6 0 0 1 6,6 v16 a8,8 0 0 1 -8,8 h-34 a8,8 0 0 1 -8,-8 z").toPath()
 
