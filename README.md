@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/icon.svg" width="128" alt="FileVibes app icon: a manila folder with a blue wave across it"></p>
+<p align="center"><img src="docs/icon.svg" width="128" alt="FileVibes app icon: a half-open blue folder"></p>
 
 <h1 align="center">FileVibes</h1>
 

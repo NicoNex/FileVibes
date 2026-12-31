@@ -4,5 +4,5 @@
         <item name="android:windowBackground">@color/window</item>
     </style>
     <color name="window">#F9F9FF</color>
-    <color name="ink">#335AB1</color>
+    <color name="ink">#D9E2FF</color>
 </resources>
