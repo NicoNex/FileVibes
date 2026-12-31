@@ -3,6 +3,8 @@ FileVibes shows the files on your phone, your SD card, your USB drives and your 
 * Servers: Windows shares (SMB 2 and 3), NFS (v3 and v4), SFTP, FTP with or without TLS, WebDAV. Films play from the server without being downloaded first.
 * USB drives: eject writes everything out before you unplug.
 * Everyday work: copy, move, rename one file or many, search, zip, unpack zip, 7z and tar, undo a deletion for 30 days.
+* Text editor for any file, with or without an extension, on servers too: line numbers, find, undo, pinch to zoom.
+* Pictures, JPEG XL included.
 * Storage analysis shows which files and folders take up the space.
 * Material 3 Expressive, light and dark, with colours from your wallpaper if you like.
 

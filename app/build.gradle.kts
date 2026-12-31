@@ -90,6 +90,7 @@ dependencies {
     implementation(libs.coroutines)
     implementation(libs.coil.compose)
     implementation(libs.coil.video)
+    implementation(libs.coil.jxl)
     implementation(libs.okhttp)
     implementation(libs.smbj)
     implementation(libs.dcerpc)

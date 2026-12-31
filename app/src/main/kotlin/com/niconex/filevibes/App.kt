@@ -7,6 +7,7 @@ import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.request.crossfade
 import coil3.video.VideoFrameDecoder
+import com.awxkee.jxlcoder.coil.JxlDecoder
 import com.niconex.filevibes.data.Ejector
 import com.niconex.filevibes.data.Media
 import com.niconex.filevibes.data.Mounts
@@ -28,6 +29,7 @@ class App : Application(), SingletonImageLoader.Factory {
             add(ApkIcons.Factory(this@App))
             add(RemoteImages.Factory(this@App))
             add(RemoteImages.Key)
+            add(JxlDecoder.Factory())
             add(VideoFrameDecoder.Factory())
         }
         .crossfade(true)

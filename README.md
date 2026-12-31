@@ -55,6 +55,20 @@ Android lets only the system unmount a drive, so FileVibes then opens the drive'
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/06_storage_analysis.png" width="240" alt="Storage analysis listing the largest files on an Android phone">
 </p>
 
+### Edit config files where they are
+
+Tap `known_hosts`, `authorized_keys` or any other file without an extension. FileVibes looks at what is inside, not at the name, and opens it in its own editor. Change it, tap save, and it's saved on the phone, the NAS or the SSH server it came from, with its permissions kept.
+
+- **Open as text** in a file's menu opens anything in the editor, whatever FileVibes makes of it.
+- **Line numbers and a monospaced font.** Long lines run on sideways, so code keeps its shape. **Wrap lines** folds them instead.
+- **Pinch to change the text size.** FileVibes remembers it.
+- **Find and undo**, in files up to 8 MB. Up to 16 MB you can read them.
+- **Encoding and line endings stay as they were**, Windows ones included.
+
+<p align="center">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/09_text_editor.png" width="240" alt="Editing an SSH config file on Android in the FileVibes text editor, with line numbers">
+</p>
+
 ### Use the whole width of a tablet
 
 On a wide screen FileVibes shows your drives and servers in a column beside the files. Turn on **Two panes** to keep two folders open, a server on the left and the tablet on the right, for example. Everything adapts when you rotate or fold the device.
@@ -77,7 +91,9 @@ On a wide screen FileVibes shows your drives and servers in a column beside the 
 - **Search** by name and kind, on the phone and on servers.
 - **Zip and unzip.** FileVibes creates zip files and unpacks zip, 7z, tar, gz, bz2 and xz.
 - **Find what fills your storage.** The analysis lists the largest files and folders.
-- **View pictures and edit text files** without leaving the app, and compute a file's SHA-256.
+- **Keep favorite folders on the home screen.** Tap the star in any folder, on the phone or on a server.
+- **View pictures, JPEG XL included**, without leaving the app.
+- **Compute a file's SHA-256** from its details.
 
 ### Make it your default files app
 
@@ -106,6 +122,9 @@ Android doesn't let apps unmount drives. By the time that page opens, your files
 **FileVibes can't connect to my NFS server. Why?**
 Many NFS servers refuse connections from high port numbers, the only ones Android apps can use. On Linux, add `insecure` to the export in `/etc/exports` and run `sudo exportfs -ra`. On a Synology NAS, turn on *Allow connections from non-privileged ports*.
 
+**An NFS server lists a file but won't let me open it. Why?**
+NFS goes by user numbers, and private files such as those in `~/.ssh` open only for their owner. Edit the server in FileVibes and set **User and group number** to the owner's, as `id` prints it on the server: `1000:1000`, for example.
+
 **How does it relate to VibeNFS?**
 [VibeNFS](https://github.com/NicoNex/VibesNFS) is a sibling app that puts NFS shares in Android's own Files app and file picker. FileVibes uses the same NFS client and can also open folders mounted by VibeNFS.
 
@@ -129,9 +148,18 @@ You need JDK 21, the Android SDK (compile SDK 37), NDK `29.0.14206865` and CMake
 # with submodules: libnfs lives in app/src/main/cpp/libnfs
 git clone --recursive https://github.com/NicoNex/FileVibes.git
 cd FileVibes
-./gradlew :app:installDebug       # build and install on the connected device
-./gradlew :app:testDebugUnitTest  # run the tests
+make debug          # builds filevibes-debug.apk
+make install-debug  # builds and installs on the connected phone
 ```
+
+| Command | What it does |
+|---|---|
+| `make apk` | Release APK → `filevibes.apk` (signed with `keystore.properties` if present, debug key otherwise) |
+| `make debug` | Debug APK → `filevibes-debug.apk` |
+| `make test` | Unit tests |
+| `make install` / `make install-debug` | Build and install on the USB-connected phone |
+| `make reinstall` | Uninstall and reinstall, to fix a signature mismatch. Asks before deleting servers and settings. |
+| `make bundle` | Play Store bundle → `filevibes.aab` (needs `keystore.properties`) |
 
 The code is Kotlin and Jetpack Compose:
 
@@ -146,4 +174,4 @@ Issues and pull requests are welcome. For a server that doesn't work, say which 
 
 ## License
 
-FileVibes is free software under the [GNU General Public License v3.0](LICENSE). It builds on [libnfs](https://github.com/sahlberg/libnfs), [smbj](https://github.com/hierynomus/smbj), [sshj](https://github.com/hierynomus/sshj), [Apache Commons Net and Compress](https://commons.apache.org), [OkHttp](https://square.github.io/okhttp/), [Coil](https://coil-kt.github.io/coil/), [Shizuku](https://github.com/RikkaApps/Shizuku-API) and [Google Sans Flex](https://fonts.google.com/specimen/Google+Sans+Flex).
+FileVibes is free software under the [GNU General Public License v3.0](LICENSE). It builds on [libnfs](https://github.com/sahlberg/libnfs), [smbj](https://github.com/hierynomus/smbj), [sshj](https://github.com/hierynomus/sshj), [Apache Commons Net and Compress](https://commons.apache.org), [OkHttp](https://square.github.io/okhttp/), [Coil](https://coil-kt.github.io/coil/), [jxl-coder](https://github.com/awxkee/jxl-coder), [Shizuku](https://github.com/RikkaApps/Shizuku-API) and [Google Sans Flex](https://fonts.google.com/specimen/Google+Sans+Flex).

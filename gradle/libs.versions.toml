@@ -20,6 +20,7 @@ serialization-json = "org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0"
 coroutines = "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0"
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 coil-video = { module = "io.coil-kt.coil3:coil-video", version.ref = "coil" }
+coil-jxl = "io.github.awxkee:jxl-coder-coil:2.6.1"
 okhttp = "com.squareup.okhttp3:okhttp:5.5.1"
 smbj = "com.hierynomus:smbj:0.15.0"
 dcerpc = "com.rapid7.client:dcerpc:0.12.13"

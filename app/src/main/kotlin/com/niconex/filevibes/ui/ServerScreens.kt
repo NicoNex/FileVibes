@@ -80,7 +80,7 @@ fun SubScreen(title: String, subtitle: String? = null, actions: @Composable andr
         topBar = {
             LargeFlexibleTopAppBar(
                 { Text(title, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }, subtitle = subtitle?.let { { Text(it) } }, scrollBehavior = behavior, actions = actions,
-                navigationIcon = { if (!top) BarButton(Icons.AutoMirrored.Rounded.ArrowBack, R.string.back, model::pop) },
+                navigationIcon = { if (!top) BarButton(Icons.AutoMirrored.Rounded.ArrowBack, R.string.back, onClick = model::pop) },
             )
         },
     ) { padding ->

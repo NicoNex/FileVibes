@@ -36,6 +36,8 @@ class Prefs(context: Context) {
     var grid by flag("grid", false)
     var twoPanes by flag("twoPanes", false)
     var useTrash by flag("useTrash", true)
+    var wrapLines by flag("wrapLines", false)
+    var textSize by Saved("textSize", { it?.toFloatOrNull() ?: 14f }, Float::toString)
     private var sortBy by choice("sortBy", SortBy.Name)
     private var descending by flag("descending", false)
     var sort: Sort

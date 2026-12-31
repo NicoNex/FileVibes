@@ -29,3 +29,6 @@
 -dontwarn org.apache.commons.compress.**
 -dontwarn java.rmi.**
 -dontwarn java.lang.management.**
+
+# The JPEG XL decoder makes and throws these from C++, by name.
+-keep class com.awxkee.jxlcoder.** { *; }

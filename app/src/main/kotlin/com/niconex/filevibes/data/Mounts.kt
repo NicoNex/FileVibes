@@ -1,5 +1,6 @@
 package com.niconex.filevibes.data
 
+import android.app.usage.StorageStatsManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -15,6 +16,7 @@ import com.niconex.filevibes.fs.Loc
 import com.niconex.filevibes.fs.LocalFs
 import com.niconex.filevibes.fs.Protocol
 import com.niconex.filevibes.fs.SafFs
+import com.niconex.filevibes.fs.Space
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
@@ -48,6 +50,13 @@ class Mounts(private val context: Context, private val vault: Vault) {
     private val online = MutableStateFlow(emptySet<String>())
     private val state = MutableStateFlow(emptyList<Mount>())
     val all = state.asStateFlow()
+
+    /** Free and total, for the device itself in the figures Android's own settings show. */
+    fun space(id: String): Space? {
+        if (id != PRIMARY) return fs(id).space()
+        val stats = context.getSystemService(StorageStatsManager::class.java)
+        return Space(stats.getTotalBytes(StorageManager.UUID_DEFAULT), stats.getFreeBytes(StorageManager.UUID_DEFAULT))
+    }
 
     /** Disks pulled out without being ejected. */
     val torn = MutableSharedFlow<Unit>(extraBufferCapacity = 1)

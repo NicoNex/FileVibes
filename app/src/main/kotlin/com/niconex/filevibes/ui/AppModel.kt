@@ -39,11 +39,13 @@ import com.niconex.filevibes.fs.Loc
 import com.niconex.filevibes.fs.LoginFailed
 import com.niconex.filevibes.fs.Protocol
 import com.niconex.filevibes.fs.UntrustedServer
+import org.apache.commons.compress.utils.IOUtils
 import com.niconex.filevibes.ops.FileOps
 import com.niconex.filevibes.ops.Meter
 import com.niconex.filevibes.ops.OnConflict
 import com.niconex.filevibes.ops.Sort
 import com.niconex.filevibes.ops.Task
+import com.niconex.filevibes.ops.TextFile
 import com.niconex.filevibes.ops.Transfer
 import com.niconex.filevibes.ops.Trash
 import com.niconex.filevibes.ops.isArchive
@@ -69,10 +71,11 @@ sealed interface Screen {
     data class EditServer(val connection: Connection) : Screen
     data class Pictures(val entries: List<Entry>, val start: Int) : Screen
     data class Text(val entry: Entry) : Screen
+    /** Where [clip] goes; an empty one looks for a folder to keep as a favorite. */
     data class Destination(val clip: Clip, val pane: Pane) : Screen
 }
 
-val TABS = listOf(Screen.Home, Screen.Files, Screen.Activity, Screen.Settings)
+val TABS = listOf(Screen.Home, Screen.Files)
 
 sealed interface Dialog {
     data class NewItem(val dir: Loc, val folder: Boolean) : Dialog
@@ -166,7 +169,7 @@ class Pane(model: AppModel, private val clip: Clip? = null) : Listing(model) {
     /** Opens [to] as a fresh start: back then leaves the files instead of retracing older steps. */
     fun start(to: Loc) {
         trail.clear()
-        go(to)
+        go(to, deeper = loc !in to)
     }
 
     fun back() { trail.removeLastOrNull()?.let { go(it, deeper = false) } }
@@ -295,8 +298,25 @@ class AppModel(application: Application) : AndroidViewModel(application) {
             entry.isDir -> if (stack.last() == Screen.Files) pane.open(entry.loc) else browse(entry.loc)
             kind == Kind.Image -> among.filter { it.kind == Kind.Image }.let { push(Screen.Pictures(it, it.indexOf(entry))) }
             isArchive(entry.name) -> dialog = Dialog.Extract(entry)
-            isText(entry.name) && entry.size in 0..TEXT_LIMIT -> push(Screen.Text(entry))
+            isText(entry.label) || kind == Kind.Other -> openByContents(entry)
             else -> openWith(entry)
+        }
+    }
+
+    private var opening: Job? = null
+
+    /** Names say little here: many texts, like the settings of ssh, have no ending at all. */
+    private fun openByContents(entry: Entry) {
+        val from = stack.last() to pane.loc
+        opening?.cancel()
+        opening = viewModelScope.launch {
+            val text = entry.size <= TEXT_LIMIT && try {
+                withContext(Dispatchers.IO) { TextFile.isText(mounts.fs(entry.loc.mount).read(entry.loc.path).use { IOUtils.readRange(it, 8192) }) }
+            } catch (e: IOException) {
+                return@launch say(e)
+            }
+            // Whoever asked may have gone elsewhere meanwhile.
+            if (stack.last() to pane.loc == from) if (text) push(Screen.Text(entry)) else openWith(entry)
         }
     }
 
@@ -344,6 +364,11 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         val clip = Clip(listing.selection.ifEmpty { return }, move)
         push(Screen.Destination(clip, Pane(this, clip).apply { start(clip.entries[0].loc.parent!!) }))
         listing.clearSelection()
+    }
+
+    fun chooseFavorite() {
+        val clip = Clip(emptyList(), move = false)
+        push(Screen.Destination(clip, Pane(this, clip).apply { refresh() }))
     }
 
     fun copyPath(entries: List<Entry>) {
@@ -512,8 +537,8 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private companion object {
-        const val TEXT_LIMIT = 256_000L
+    companion object {
+        const val TEXT_LIMIT = 16_000_000
     }
 }
 

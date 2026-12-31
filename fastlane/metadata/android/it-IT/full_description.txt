@@ -3,6 +3,8 @@ FileVibes mostra in un solo posto i file del telefono, della scheda SD, delle ch
 * Server: condivisioni Windows (SMB 2 e 3), NFS (v3 e v4), SFTP, FTP con o senza TLS, WebDAV. I film si guardano dal server senza scaricarli prima.
 * Dischi USB: l'espulsione scrive tutto prima che tu li scolleghi.
 * Uso quotidiano: copia, sposta, rinomina un file o tanti, cerca, crea zip, estrae zip, 7z e tar, recupera ciò che hai eliminato entro 30 giorni.
+* Editor di testo per qualsiasi file, con o senza estensione, anche sui server: numeri di riga, ricerca, annulla, zoom con due dita.
+* Immagini, JPEG XL compreso.
 * L'analisi dello spazio mostra quali file e cartelle ne occupano di più.
 * Material 3 Expressive, chiaro e scuro, con i colori del tuo sfondo se vuoi.
 

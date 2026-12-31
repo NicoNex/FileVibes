@@ -156,6 +156,8 @@ class FileOps(private val meter: Meter, private val fsOf: (String) -> Fs) {
         val temp = passing(target, "part")
         val before = meter.bytes
         try {
+            // The old one may be a key or a password, not to be seen by others on the server even for a moment.
+            if (replacing) fs.createPrivate(temp.path)
             open().use { fs.put(temp.path, meter.watch(it), size, modified) }
             meter.check()
             val got = meter.bytes - before

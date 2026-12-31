@@ -1,10 +1,10 @@
 package com.niconex.filevibes.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,14 +26,13 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Eject
-import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.SdCard
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Smartphone
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Usb
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalIconButton
@@ -41,6 +40,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
@@ -52,12 +52,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -66,9 +68,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import coil3.compose.AsyncImage
 import com.niconex.filevibes.R
 import com.niconex.filevibes.data.Category
+import com.niconex.filevibes.data.Kind
 import com.niconex.filevibes.data.Mount
 import com.niconex.filevibes.data.MountKind
 import com.niconex.filevibes.data.Mounts
@@ -92,29 +96,42 @@ fun HomeScreen() {
     val model = LocalModel.current
     val mounts by model.mounts.all.collectAsState()
     val wide = windowWidth() == Width.Expanded
-    Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-        SearchField(Modifier.padding(horizontal = if (wide) 24.dp else 16.dp, vertical = 12.dp))
+    val side = if (wide) 24.dp else 16.dp
+    Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState())) {
+        TopRow(Modifier.padding(start = side, end = side - 12.dp, top = 12.dp, bottom = 12.dp))
+        RunningTransfers(Modifier.padding(start = side, end = side, bottom = 8.dp))
         if (wide) Row(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Column(Modifier.weight(1f)) { Places(mounts) }
-            Column(Modifier.weight(1.15f)) { Shelves() }
+            Column(Modifier.weight(1f)) { Device(mounts); Drives(mounts); Network(mounts) }
+            Column(Modifier.weight(1.15f)) { Favorites(mounts); Shelves() }
         } else {
-            Places(mounts)
+            Device(mounts)
+            Favorites(mounts)
+            Drives(mounts)
+            Network(mounts)
             Shelves()
         }
-        Spacer(Modifier.navigationBarsPadding())
+        // On a phone the tabs float over the end.
+        Spacer(Modifier.navigationBarsPadding().height(if (windowWidth() == Width.Compact) PILL_ROOM + 32.dp else 24.dp))
     }
 }
 
 @Composable
-private fun SearchField(modifier: Modifier) {
+private fun TopRow(modifier: Modifier) {
     val model = LocalModel.current
-    Surface(
-        onClick = { model.push(Screen.Search(Loc(Mounts.PRIMARY, "/"))) },
-        shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = modifier.fillMaxWidth().height(56.dp),
-    ) {
-        Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Icon(Icons.Rounded.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(stringResource(R.string.search_files), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    var more by remember { mutableStateOf(false) }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Surface(
+            onClick = { model.push(Screen.Search(Loc(Mounts.PRIMARY, "/"))) },
+            shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.weight(1f).height(56.dp),
+        ) {
+            Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Icon(Icons.Rounded.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.search_files), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Box {
+            BarButton(Icons.Rounded.MoreVert, R.string.more) { more = true }
+            DropdownMenu(more, { more = false }, shape = MaterialTheme.shapes.large) { MoreScreens { more = false } }
         }
     }
 }
@@ -128,23 +145,99 @@ fun Heading(text: String, action: @Composable () -> Unit = {}) {
 }
 
 @Composable
-private fun Places(mounts: List<Mount>) {
+private fun Device(mounts: List<Mount>) = Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     val model = LocalModel.current
-    val (servers, disks) = mounts.partition { it.kind == MountKind.Network }
-    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        disks.forEach { key(it.id) { DiskCard(it) } }
+    mounts.filter { it.kind == MountKind.Internal }.forEach { key(it.id) { DiskCard(it) } }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        BigButton(R.string.downloads, Icons.Rounded.Download, Modifier.weight(1f)) { model.browse(Loc(Mounts.PRIMARY, "/Download")) }
+        BigButton(R.string.trash, Icons.Rounded.Delete, Modifier.weight(1f)) { model.push(Screen.Trash) }
     }
+}
+
+/** What is plugged in, and where it will show when nothing is. */
+@Composable
+private fun Drives(mounts: List<Mount>) {
+    val drives = mounts.filter { it.kind == MountKind.Usb || it.kind == MountKind.SdCard }
+    Heading(stringResource(R.string.drives))
+    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        drives.forEach { key(it.id) { DiskCard(it) } }
+        if (drives.isEmpty()) ListItem(
+            { Text(stringResource(R.string.no_drives)) }, Modifier.clip(MaterialTheme.shapes.large), supportingContent = { Text(stringResource(R.string.no_drives_text)) },
+            leadingContent = { Icon(Icons.Rounded.Usb, null) }, colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        )
+    }
+}
+
+@Composable
+private fun BigButton(label: Int, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) =
+    Surface(onClick, modifier.height(64.dp), shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainer) {
+        Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+            Text(stringResource(label), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+
+/** The folders someone chose to keep at hand. */
+@Composable
+private fun Favorites(mounts: List<Mount>) {
+    val model = LocalModel.current
+    val favorites = model.prefs.favorites.mapNotNull { loc -> mounts.firstOrNull { it.id == loc.mount }?.let { loc to it } }
+    Heading(stringResource(R.string.favorites)) {
+        FilledTonalIconButton(model::chooseFavorite, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Add, stringResource(R.string.add_favorite)) }
+    }
+    if (favorites.isEmpty()) Column(Modifier.padding(horizontal = 16.dp)) {
+        EmptyCard(Icons.Rounded.Star, R.string.no_favorites, R.string.no_favorites_text, model::chooseFavorite)
+    }
+    Tiles(favorites) { (loc, mount), modifier ->
+        var menu by remember { mutableStateOf(false) }
+        Box(modifier) {
+            Tile(Kind.Folder, loc.name.ifEmpty { mount.name }, Modifier.fillMaxWidth(), { menu = true }) { model.browse(loc) }
+            DropdownMenu(menu, { menu = false }, shape = MaterialTheme.shapes.large) {
+                DropdownMenuItem({ Text(stringResource(R.string.unpin)) }, { menu = false; model.toggleFavorite(loc) })
+            }
+        }
+    }
+}
+
+/** Three to a row, all as wide. */
+@Composable
+private fun <T> Tiles(all: List<T>, tile: @Composable (T, Modifier) -> Unit) = Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    all.chunked(3).forEach { row ->
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            row.forEach { key(it) { tile(it, Modifier.weight(1f)) } }
+            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+}
+
+@Composable
+private fun Tile(kind: Kind, name: String, modifier: Modifier, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) = Surface(
+    modifier.clip(MaterialTheme.shapes.large).combinedClickable(onClick = onClick, onLongClick = onLongClick), color = MaterialTheme.colorScheme.surfaceContainer,
+) {
+    Column(Modifier.padding(vertical = 16.dp, horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        KindMark(kind, 56.dp)
+        Text(name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun Network(mounts: List<Mount>) {
+    val model = LocalModel.current
+    val servers = mounts.filter { it.kind == MountKind.Network }
     Heading(stringResource(R.string.network)) {
         FilledTonalIconButton({ model.push(Screen.AddServer) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Add, stringResource(R.string.add_server)) }
     }
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-        if (servers.isEmpty()) SegmentedListItem(
-            onClick = { model.push(Screen.AddServer) }, shapes = ListItemDefaults.segmentedShapes(0, 1), colors = rowColors(),
-            leadingContent = { Icon(Icons.Rounded.Dns, null) }, supportingContent = { Text(stringResource(R.string.no_servers_text)) },
-        ) { Text(stringResource(R.string.no_servers)) }
+        if (servers.isEmpty()) EmptyCard(Icons.Rounded.Dns, R.string.no_servers, R.string.no_servers_text) { model.push(Screen.AddServer) }
         servers.forEachIndexed { i, m -> key(m.id) { ServerRow(m, i, servers.size) } }
     }
 }
+
+@Composable
+private fun EmptyCard(icon: ImageVector, title: Int, text: Int, onClick: () -> Unit) = SegmentedListItem(
+    onClick = onClick, shapes = ListItemDefaults.segmentedShapes(0, 1), colors = rowColors(),
+    leadingContent = { Icon(icon, null) }, supportingContent = { Text(stringResource(text)) },
+) { Text(stringResource(title)) }
 
 @Composable
 fun rowColors() = ListItemDefaults.segmentedColors(
@@ -157,8 +250,11 @@ fun rowColors() = ListItemDefaults.segmentedColors(
 fun spaceOf(mount: Mount): Space? {
     val model = LocalModel.current
     val running = model.running()
-    return produceState<Space?>(null, mount.id, mount.online, running) {
-        if (mount.online) value = withContext(Dispatchers.IO) { runCatching { model.mounts.fs(mount.id).space() }.getOrNull() }
+    // Other apps fill the disk too, while this one is out of sight.
+    var visits by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) { visits++; onPauseOrDispose {} }
+    return produceState<Space?>(null, mount.id, mount.online, running, visits, model.changes) {
+        if (visits > 0 && mount.online) value = withContext(Dispatchers.IO) { runCatching { model.mounts.space(mount.id) }.getOrNull() }
     }.value?.takeIf { it.total > 0 }
 }
 
@@ -243,41 +339,13 @@ private fun ServerRow(mount: Mount, index: Int, count: Int) {
 @Composable
 private fun Shelves() {
     val model = LocalModel.current
-    Heading(stringResource(R.string.categories))
-    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Category.entries.chunked(3).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { category ->
-                    Surface(
-                        onClick = { model.push(Screen.Collection(category)) }, shape = MaterialTheme.shapes.large,
-                        color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.weight(1f),
-                    ) {
-                        Column(Modifier.padding(vertical = 16.dp, horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            KindMark(category.kind, 56.dp)
-                            Text(stringResource(category.label), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
-            }
-        }
-    }
     if (model.recent.isNotEmpty()) {
         Heading(stringResource(R.string.recent))
         RecentCarousel(model.recent)
     }
-    Heading(stringResource(R.string.shortcuts))
-    FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Shortcut(stringResource(R.string.downloads), Icons.Rounded.Download) { model.browse(Loc(Mounts.PRIMARY, "/Download")) }
-        model.prefs.favorites.filter { model.mounts[it.mount] != null }.forEach { loc ->
-            Shortcut(loc.name.ifEmpty { model.mounts[loc.mount]!!.name }, Icons.Rounded.Folder) { model.browse(loc) }
-        }
-        Shortcut(stringResource(R.string.trash), Icons.Rounded.Delete) { model.push(Screen.Trash) }
-    }
+    Heading(stringResource(R.string.categories))
+    Tiles(Category.entries) { category, modifier -> Tile(category.kind, stringResource(category.label), modifier) { model.push(Screen.Collection(category)) } }
 }
-
-@Composable
-private fun Shortcut(name: String, icon: ImageVector, onClick: () -> Unit) =
-    AssistChip(onClick, { Text(name, maxLines = 1) }, leadingIcon = { Icon(icon, null, Modifier.size(18.dp)) }, shape = CircleShape, modifier = Modifier.height(40.dp))
 
 @Composable
 private fun RecentCarousel(recent: List<Entry>) {

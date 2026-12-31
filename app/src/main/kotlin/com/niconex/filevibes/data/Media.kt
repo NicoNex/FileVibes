@@ -17,7 +17,8 @@ private val TEXT = setOf("txt", "md", "log", "csv", "srt", "vtt", "tex", "nfo", 
 private val DOCUMENT = setOf("doc", "docx", "odt", "rtf", "xls", "xlsx", "ods", "ppt", "pptx", "odp", "epub", "mobi") + TEXT
 
 fun mimeOf(name: String): String = extension(name).let { ext ->
-    MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: if (ext in CODE || ext in TEXT) "text/plain" else "application/octet-stream"
+    // Android didn't know this one until lately.
+    if (ext == "jxl") "image/jxl" else MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: if (ext in CODE || ext in TEXT) "text/plain" else "application/octet-stream"
 }
 
 fun kindOf(name: String): Kind {
@@ -66,7 +67,7 @@ class Media(private val resolver: ContentResolver, private val mounts: Mounts) {
 
     fun of(category: Category): List<Entry> = query(
         when (category) {
-            Category.Images -> "${FileColumns.MEDIA_TYPE} = ${FileColumns.MEDIA_TYPE_IMAGE}"
+            Category.Images -> "${FileColumns.MEDIA_TYPE} = ${FileColumns.MEDIA_TYPE_IMAGE} OR ${endsWith("jxl")}"
             Category.Videos -> "${FileColumns.MEDIA_TYPE} = ${FileColumns.MEDIA_TYPE_VIDEO}"
             Category.Audio -> "${FileColumns.MEDIA_TYPE} = ${FileColumns.MEDIA_TYPE_AUDIO}"
             Category.Documents -> "${FileColumns.MEDIA_TYPE} = ${FileColumns.MEDIA_TYPE_DOCUMENT}"

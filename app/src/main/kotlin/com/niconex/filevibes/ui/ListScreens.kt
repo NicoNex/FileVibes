@@ -127,7 +127,7 @@ private fun ListScreen(listing: Listing, bar: @Composable () -> Unit, empty: Str
 private fun TitleBar(title: String, icon: ImageVector = Icons.AutoMirrored.Rounded.ArrowBack, actions: @Composable () -> Unit = {}) {
     val model = LocalModel.current
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(64.dp), verticalAlignment = Alignment.CenterVertically) {
-        BarButton(icon, R.string.back, model::pop)
+        BarButton(icon, R.string.back, onClick = model::pop)
         Text(title, Modifier.weight(1f).padding(start = 4.dp), style = MaterialTheme.typography.titleLargeEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
         actions()
     }
@@ -140,7 +140,8 @@ fun DestinationScreen(screen: Screen.Destination) {
     val model = LocalModel.current
     BackHandler(pane.canGoBack, pane::back)
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).statusBarsPadding().navigationBarsPadding()) {
-        TitleBar(stringResource(if (clip.move) R.string.move_to else R.string.copy_to), Icons.Rounded.Close) {
+        val favorite = clip.entries.isEmpty()
+        TitleBar(stringResource(if (favorite) R.string.add_favorite else if (clip.move) R.string.move_to else R.string.copy_to), Icons.Rounded.Close) {
             BarButton(Icons.Rounded.CreateNewFolder, R.string.new_folder) { model.dialog = Dialog.NewItem(pane.loc, folder = true) }
         }
         Crumbs(pane)
@@ -148,9 +149,9 @@ fun DestinationScreen(screen: Screen.Destination) {
         val there = remember(pane.loc) { clip.move && clip.entries.all { it.loc.parent == pane.loc } }
         Button(
             // The button stays under the finger while the screen leaves.
-            { if (model.stack.last() == screen) { model.pop(); model.paste(pane.loc, clip) } }, Modifier.fillMaxWidth().padding(16.dp).height(56.dp),
-            enabled = pane.error == null && !there,
-        ) { Text(stringResource(if (clip.move) R.string.move_here else R.string.copy_here)) }
+            { if (model.stack.last() == screen) { model.pop(); if (favorite) model.toggleFavorite(pane.loc) else model.paste(pane.loc, clip) } }, Modifier.fillMaxWidth().padding(16.dp).height(56.dp),
+            enabled = pane.error == null && if (favorite) pane.loc !in model.prefs.favorites else !there,
+        ) { Text(stringResource(if (favorite) R.string.add_this_folder else if (clip.move) R.string.move_here else R.string.copy_here)) }
     }
 }
 

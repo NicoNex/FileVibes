@@ -61,6 +61,9 @@ interface Fs : Closeable {
     /** Fails when [to] exists; an [IOException] also means "not on the same disk", and the caller copies instead. */
     fun rename(from: String, to: String)
 
+    /** Makes an empty file that nobody else can read, where the protocol has permissions: [put] then fills it. */
+    fun createPrivate(path: String) {}
+
     /** Gives [path] the permissions of [model], where the protocol has any to give. */
     fun likeness(path: String, model: String) {}
     fun space(): Space? = null

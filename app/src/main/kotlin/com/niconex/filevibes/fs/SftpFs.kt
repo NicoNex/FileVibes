@@ -117,8 +117,15 @@ class SftpFs(private val c: Connection) : Fs {
         client.rename(real, under(c.path, to))
     }
 
+    override fun createPrivate(path: String) = at(path) { client, real ->
+        client.open(real, EnumSet.of(OpenMode.WRITE, OpenMode.CREAT, OpenMode.EXCL), FileAttributes.Builder().withPermissions("600".toInt(8)).build()).close()
+    }
+
     override fun likeness(path: String, model: String) = at(path) { client, real ->
-        client.chmod(real, client.stat(under(c.path, model)).mode.permissionsMask)
+        val a = client.stat(under(c.path, model))
+        // For root editing the keys of somebody else: sshd wants them to be theirs. Nobody else may give files away.
+        runCatching { client.sftpEngine.setAttributes(real, FileAttributes.Builder().withUIDGID(a.uid, a.gid).build()) }
+        client.chmod(real, a.mode.permissionsMask)
     }
 
     @Synchronized

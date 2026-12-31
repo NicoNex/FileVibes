@@ -108,6 +108,10 @@ class NfsFs(private val c: Connection) : Fs {
         }
     }
 
+    override fun createPrivate(path: String) = at(path) { nfs, real ->
+        nfs.close(nfs.open(real, OsConstants.O_WRONLY or OsConstants.O_CREAT or OsConstants.O_EXCL, "600".toInt(8)))
+    }
+
     override fun likeness(path: String, model: String) = at(path) { nfs, real ->
         at(model) { _, other -> nfs.chmod(real, nfs.stat(other).mode and 0xFFF) }
     }

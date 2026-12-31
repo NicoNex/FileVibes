@@ -52,6 +52,8 @@ fun Throwable.explain(res: Resources): String {
     val text = message.orEmpty()
     return when {
         Regex("timed? ?out|unreachable|refused", RegexOption.IGNORE_CASE) in text -> res.getString(R.string.error_unreachable)
+        // NFS goes by numbers alone, so the way in is to give the one the file belongs to.
+        "NFS" in text && ("ERR_ACCES" in text || "ERR_PERM" in text) -> res.getString(R.string.error_denied_nfs)
         "ACCES" in text || "Permission denied" in text -> res.getString(R.string.error_denied)
         else -> res.getString(R.string.error_other, text.ifEmpty { javaClass.simpleName })
     }

@@ -1,5 +1,6 @@
 package com.niconex.filevibes.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -54,10 +55,20 @@ fun ActivityScreen() {
     }
 }
 
+/** The transfers under way, each leading to all of them. */
+@Composable
+fun RunningTransfers(modifier: Modifier) {
+    val model = LocalModel.current
+    val running = model.transfers.all.collectAsState().value.filter { it.state.collectAsState().value == Transfer.State.Running }
+    if (running.isNotEmpty()) Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        running.forEach { key(it) { TransferCard(it, Modifier.clickable { model.push(Screen.Activity) }) } }
+    }
+}
+
 private class Glimpse(val bytes: Long, val total: Long, val files: Int, val totalFiles: Int, val current: String, val speed: Long)
 
 @Composable
-private fun TransferCard(t: Transfer) {
+private fun TransferCard(t: Transfer, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val res = LocalResources.current
     val state by t.state.collectAsState()
@@ -80,7 +91,7 @@ private fun TransferCard(t: Transfer) {
         else -> 0f
     }.coerceIn(0f, 1f)
     Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainer) {
-        Row(Modifier.padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(modifier.padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             when (state) {
                 Transfer.State.Running -> CircularWavyProgressIndicator({ fraction }, Modifier.size(48.dp))
                 is Transfer.State.Done -> Icon(Icons.Rounded.CheckCircle, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)

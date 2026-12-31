@@ -3,6 +3,8 @@ package com.niconex.filevibes
 import com.niconex.filevibes.fs.Connection
 import com.niconex.filevibes.fs.Protocol
 import com.niconex.filevibes.fs.UntrustedServer
+import com.niconex.filevibes.ops.FileOps
+import com.niconex.filevibes.ops.Meter
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -48,6 +50,9 @@ private fun check(c: Connection) {
     assertNull(fs.stat(e.loc.path))
     assertEquals(data.size.toLong(), fs.stat("$dir/moved")!!.size)
     assertTrue(fs.stat(dir)!!.isDir)
+    FileOps(Meter(), { fs }).save(fs.stat("$dir/moved")!!, "edited".toByteArray())
+    assertEquals("edited", fs.read("$dir/moved").use { it.readBytes() }.decodeToString())
+    assertEquals(setOf("moved", "empty"), fs.list(dir).mapTo(HashSet()) { it.name })
     fs.delete("$dir/moved", false)
     fs.delete("$dir/empty", false)
     fs.delete(dir, true)

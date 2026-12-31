@@ -55,6 +55,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -67,6 +68,7 @@ import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
@@ -178,11 +180,18 @@ fun PaneView(pane: Pane, modifier: Modifier, framed: Boolean, active: Boolean = 
         Box(Modifier.fillMaxSize().then(if (framed) Modifier else Modifier.statusBarsPadding())) {
             Column {
                 if (pane.selected.isEmpty()) PaneBar(pane) else SelectionBar(pane)
-                Crumbs(pane)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Crumbs(pane, Modifier.weight(1f))
+                    val favorite = pane.loc in model.prefs.favorites
+                    IconToggleButton(favorite, { model.toggleFavorite(pane.loc) }, Modifier.padding(end = 4.dp)) {
+                        Icon(if (favorite) Icons.Rounded.Star else Icons.Rounded.StarBorder, stringResource(if (favorite) R.string.unpin else R.string.pin))
+                    }
+                }
                 PaneBody(pane, stringResource(if (pane.filter.isNullOrBlank()) R.string.empty_folder else R.string.nothing_found), Modifier.weight(1f))
             }
-            PaneActions(pane, Modifier.align(Alignment.BottomCenter))
-            if (pane.selected.isEmpty() && model.clip == null && pane.error == null) NewButton(pane, Modifier.align(Alignment.BottomEnd))
+            val clear = if (framed) Modifier else Modifier.navigationBarsPadding()
+            PaneActions(pane, clear.align(Alignment.BottomCenter))
+            if (pane.selected.isEmpty() && model.clip == null && pane.error == null) NewButton(pane, clear.align(Alignment.BottomEnd))
         }
     }
 }
@@ -239,11 +248,12 @@ private fun PaneBar(pane: Pane) {
                     DropdownMenuItem({ Text(stringResource(R.string.two_panes)) }, act { prefs.twoPanes = !prefs.twoPanes; if (!prefs.twoPanes) model.active = 0 }, leadingIcon = { Checkbox(prefs.twoPanes, null) })
                 HorizontalDivider()
                 DropdownMenuItem({ Text(stringResource(R.string.select_all)) }, act(pane::selectAll))
-                DropdownMenuItem({ Text(stringResource(if (pane.loc in prefs.favorites) R.string.unpin else R.string.pin)) }, act { model.toggleFavorite(pane.loc) })
                 DropdownMenuItem({ Text(stringResource(R.string.refresh)) }, act(pane::refresh))
                 DropdownMenuItem({ Text(stringResource(R.string.analyze)) }, act { model.push(Screen.Analyze(pane.loc.mount)) })
                 if (mount != null && (mount.removable || mount.kind == MountKind.Network))
                     DropdownMenuItem({ Text(stringResource(if (mount.removable) R.string.eject else R.string.disconnect)) }, act { model.eject(mount) }, leadingIcon = { Icon(Icons.Rounded.Eject, null) })
+                HorizontalDivider()
+                MoreScreens { more = false }
             }
         }
     }
@@ -280,20 +290,20 @@ val SortBy.label: Int
 fun SelectionBar(listing: Listing) {
     val selection = listing.selection
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(64.dp), verticalAlignment = Alignment.CenterVertically) {
-        BarButton(Icons.Rounded.Close, R.string.clear_selection, listing::clearSelection)
+        BarButton(Icons.Rounded.Close, R.string.clear_selection, onClick = listing::clearSelection)
         Text(
             pluralStringResource(R.plurals.selected, selection.size, selection.size), Modifier.weight(1f).padding(start = 4.dp),
             style = MaterialTheme.typography.titleLargeEmphasized, maxLines = 1,
         )
         val bytes = selection.sumOf { it.size.coerceAtLeast(0) }
         if (bytes > 0) Text(size(bytes), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        BarButton(Icons.Rounded.SelectAll, R.string.select_all, listing::selectAll)
+        BarButton(Icons.Rounded.SelectAll, R.string.select_all, onClick = listing::selectAll)
     }
 }
 
 /** The way here, each step a way back; the first opens the other places. */
 @Composable
-fun Crumbs(pane: Pane) {
+fun Crumbs(pane: Pane, modifier: Modifier = Modifier) {
     val model = LocalModel.current
     val mounts by model.mounts.all.collectAsState()
     val mount = mounts.firstOrNull { it.id == pane.loc.mount }
@@ -301,7 +311,7 @@ fun Crumbs(pane: Pane) {
     val scroll = rememberScrollState()
     var places by remember { mutableStateOf(false) }
     LaunchedEffect(pane.loc, scroll.maxValue) { scroll.animateScrollTo(scroll.maxValue) }
-    Row(Modifier.fillMaxWidth().horizontalScroll(scroll).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().horizontalScroll(scroll).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Box {
             Surface(onClick = { places = true }, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer) {
                 Row(Modifier.height(36.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -341,7 +351,7 @@ fun FileList(listing: Listing, files: List<Entry> = listing.shown, scrolled: Pai
     val grid = model.prefs.grid && !where
     LazyVerticalGrid(
         if (grid) GridCells.Adaptive(108.dp) else GridCells.Fixed(1), Modifier.fillMaxSize(), state,
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 104.dp),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = PILL_ROOM + 64.dp),
         verticalArrangement = Arrangement.spacedBy(if (grid) 8.dp else ListItemDefaults.SegmentedGap),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -392,7 +402,9 @@ private fun PaneActions(pane: Pane, modifier: Modifier) {
     Rising(pane.selected.isNotEmpty(), modifier) { SelectionTools(pane, pane) }
     Rising(pane.selected.isEmpty() && clip != null && pane == model.pane, modifier) {
         if (clip != null) HorizontalFloatingToolbar(
-            expanded = true, colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(), modifier = Modifier.padding(16.dp),
+            expanded = true, colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
+            // Above the tabs, which lead to where it goes.
+            modifier = Modifier.padding(16.dp).padding(bottom = if (windowWidth() == Width.Compact) PILL_ROOM else 0.dp),
         ) {
             IconButton({ model.clip = null }) { Icon(Icons.Rounded.Close, stringResource(R.string.cancel)) }
             Text(pluralStringResource(R.plurals.items, clip.entries.size, clip.entries.size), Modifier.align(Alignment.CenterVertically).padding(horizontal = 8.dp), style = MaterialTheme.typography.labelLarge)
@@ -439,6 +451,7 @@ fun SelectionTools(listing: Listing, pane: Pane? = null) {
                 if (pane != null) DropdownMenuItem({ Text(stringResource(R.string.duplicate)) }, act { model.paste(pane.loc, Clip(chosen, move = false)); pane.clearSelection() })
                 DropdownMenuItem({ Text(stringResource(R.string.rename)) }, act { model.dialog = Dialog.Rename(chosen); listing.clearSelection() })
                 if (one != null && !one.isDir) DropdownMenuItem({ Text(stringResource(R.string.open_with)) }, act { model.openWith(one, choose = true) })
+                if (one != null && !one.isDir) DropdownMenuItem({ Text(stringResource(R.string.open_as_text)) }, act { model.push(Screen.Text(one)) })
                 if (pane == null && one != null) DropdownMenuItem({ Text(stringResource(R.string.show_in_folder)) }, act { model.browse(one.loc.parent!!) })
                 if (pane != null) DropdownMenuItem({ Text(stringResource(R.string.compress)) }, act { model.dialog = Dialog.Compress(chosen, pane.loc) })
                 if (one != null && !one.isDir && isArchive(one.name)) DropdownMenuItem({ Text(stringResource(R.string.extract)) }, act { model.dialog = Dialog.Extract(one); listing.clearSelection() })

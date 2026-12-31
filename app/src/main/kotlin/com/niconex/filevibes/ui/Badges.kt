@@ -157,8 +157,8 @@ fun FileBadge(entry: Entry, selected: Boolean, size: Dp) {
 
 /** The round buttons of the bars, which change shape as they are pressed. */
 @Composable
-fun BarButton(icon: ImageVector, label: Int, onClick: () -> Unit) =
-    IconButton(onClick, shapes = IconButtonDefaults.shapes()) { Icon(icon, stringResource(label)) }
+fun BarButton(icon: ImageVector, label: Int, enabled: Boolean = true, onClick: () -> Unit) =
+    IconButton(onClick, enabled = enabled, shapes = IconButtonDefaults.shapes()) { Icon(icon, stringResource(label)) }
 
 @Composable
 fun KindMark(kind: Kind, size: Dp) {
