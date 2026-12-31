@@ -172,6 +172,7 @@ fun Shell() {
         val aside = with(density) { (LocalWindowInfo.current.containerSize.width.toDp() / 2 - (TAB_WIDTH * TABS.size / 2 + 8.dp) - 80.dp).coerceAtMost(0.dp) }
         // What can be done with the chosen files takes its place.
         Rising(tabs && compact && !choosing, Modifier.align(Alignment.BottomCenter).offset(x = aside)) { Pill(tab, scroll) }
+        Peek(model.peek)
     }
     Dialogs()
 }

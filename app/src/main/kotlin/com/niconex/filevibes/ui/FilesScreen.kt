@@ -9,6 +9,8 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -97,6 +99,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -104,6 +107,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -126,7 +130,9 @@ import com.niconex.filevibes.fs.UntrustedServer
 import com.niconex.filevibes.ops.Sort
 import com.niconex.filevibes.ops.SortBy
 import com.niconex.filevibes.ops.isArchive
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** One folder on a phone; places beside it on a tablet, and a second folder for moving things across. */
 @Composable
@@ -345,6 +351,29 @@ fun Crumbs(pane: Pane, modifier: Modifier = Modifier) {
     }
 }
 
+private class Finger {
+    var down = false
+    var wait: Job? = null
+}
+
+/** Ends a look at a file when the finger lifts, and keeps the list from scrolling under it until then. */
+private suspend fun PointerInputScope.follow(finger: Finger, model: AppModel) = awaitEachGesture {
+    val start = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+    finger.down = true
+    try {
+        do {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            if (model.peek != null) event.changes.forEach { it.consume() }
+            // A finger that moves on is scrolling.
+            else if ((event.changes[0].position - start.position).getDistance() > viewConfiguration.touchSlop) finger.wait?.cancel()
+        } while (event.changes.any { it.pressed })
+    } finally {
+        finger.down = false
+        finger.wait?.cancel()
+        model.peek = null
+    }
+}
+
 /** Any listing, as rows or tiles. [scrolled] is where it was left. */
 @Composable
 fun FileList(listing: Listing, all: List<Entry> = listing.shown, scrolled: Pair<Int, Int>? = null, onScroll: (Pair<Int, Int>) -> Unit = {}, where: Boolean = false, onOpen: ((Entry) -> Unit)? = null) {
@@ -359,11 +388,24 @@ fun FileList(listing: Listing, all: List<Entry> = listing.shown, scrolled: Pair<
     val order = remember { arrayOf(listing.sort) }
     SideEffect { if (order[0] != listing.sort) { order[0] = listing.sort; state.requestScrollToItem(0) } }
     fun tap(e: Entry) = if (listing.selected.isNotEmpty()) listing.toggle(e) else if (onOpen != null) onOpen(e) else model.open(e, files)
-    fun hold(e: Entry) { if (!listing.selectable) return tap(e); haptics.performHapticFeedback(HapticFeedbackType.LongPress); listing.toggle(e) }
+    val scope = rememberCoroutineScope()
+    val finger = remember { Finger() }
+    fun hold(e: Entry) {
+        if (!listing.selectable) return tap(e)
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        // A tap already selects by then, so holding only looks. Without a finger, as from TalkBack, nothing would end the look.
+        if (listing.selected.isNotEmpty() && finger.down) { model.peek = e; return }
+        listing.toggle(e)
+        if (finger.down) finger.wait = scope.launch {
+            delay(600)
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            model.peek = e
+        }
+    }
     // Tiles have no room for where a file is.
     val grid = model.prefs.grid && !where
     LazyVerticalGrid(
-        if (grid) GridCells.Adaptive(108.dp) else GridCells.Fixed(1), Modifier.fillMaxSize(), if (only) rememberLazyGridState() else state,
+        if (grid) GridCells.Adaptive(108.dp) else GridCells.Fixed(1), Modifier.fillMaxSize().pointerInput(Unit) { follow(finger, model) }, if (only) rememberLazyGridState() else state,
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = PILL_ROOM + 64.dp),
         verticalArrangement = Arrangement.spacedBy(if (grid) 8.dp else ListItemDefaults.SegmentedGap),
         horizontalArrangement = Arrangement.spacedBy(8.dp),

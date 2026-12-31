@@ -315,6 +315,9 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** The file that shows for as long as a finger rests on it. */
+    var peek by mutableStateOf<Entry?>(null)
+
     private val listings = IdentityHashMap<Screen, Listing>()
 
     /** The files of a [screen], which keep their selection while another screen lies on top. */
